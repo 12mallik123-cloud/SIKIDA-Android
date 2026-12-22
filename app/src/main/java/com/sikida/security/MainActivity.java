@@ -560,15 +560,15 @@ public final class MainActivity extends Activity {
                         details.append(entry.getScanType())
                                 .append(" • ")
                                 .append(dateFormat.format(new Date(entry.getCreatedAtMillis())))
-                                .append("\\n")
+                                .append("\n")
                                 .append(entry.getDetails())
-                                .append("\\nReview: ")
+                                .append("\nReview: ")
                                 .append(entry.getReviewLevel())
                                 .append(" (")
                                 .append(entry.getReviewScore())
                                 .append("/100)");
                         if (entry.getSha256() != null) {
-                            details.append("\\nSHA-256: ").append(entry.getSha256());
+                            details.append("\nSHA-256: ").append(entry.getSha256());
                         }
                         addFinding(entry.getTitle(), details.toString(), "HISTORY", color);
                     }
