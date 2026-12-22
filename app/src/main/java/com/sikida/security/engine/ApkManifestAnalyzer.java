@@ -2,7 +2,6 @@ package com.sikida.security.engine;
 
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.ComponentInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ServiceInfo;
@@ -38,17 +37,33 @@ public final class ApkManifestAnalyzer {
                 (flags & ApplicationInfo.FLAG_ALLOW_BACKUP) != 0);
     }
 
-    private void inspect(ComponentInfo[] components,
+    private void inspect(ActivityInfo[] components,
                          ApplicationInfo application,
                          ComponentCounts counts) {
         if (components == null) return;
-        for (ComponentInfo component : components) {
+        for (ActivityInfo component : components) {
             if (component == null || !component.exported) continue;
-            counts.exported++;
-            if (!hasPermission(component.permission)
-                    && !hasPermission(application.permission)) {
-                counts.exportedWithoutPermission++;
-            }
+            recordExportedComponent(component.permission, application, counts);
+        }
+    }
+
+    private void inspect(ServiceInfo[] components,
+                         ApplicationInfo application,
+                         ComponentCounts counts) {
+        if (components == null) return;
+        for (ServiceInfo component : components) {
+            if (component == null || !component.exported) continue;
+            recordExportedComponent(component.permission, application, counts);
+        }
+    }
+
+    private void recordExportedComponent(String componentPermission,
+                                         ApplicationInfo application,
+                                         ComponentCounts counts) {
+        counts.exported++;
+        if (!hasPermission(componentPermission)
+                && !hasPermission(application.permission)) {
+            counts.exportedWithoutPermission++;
         }
     }
 
@@ -60,10 +75,9 @@ public final class ApkManifestAnalyzer {
             if (provider == null || !provider.exported) continue;
             counts.exported++;
 
-            boolean defaultProtected = hasPermission(provider.permission)
-                    || hasPermission(application.permission);
-            boolean readProtected = defaultProtected || hasPermission(provider.readPermission);
-            boolean writeProtected = defaultProtected || hasPermission(provider.writePermission);
+            boolean applicationProtected = hasPermission(application.permission);
+            boolean readProtected = applicationProtected || hasPermission(provider.readPermission);
+            boolean writeProtected = applicationProtected || hasPermission(provider.writePermission);
             if (!readProtected || !writeProtected) {
                 counts.exportedWithoutPermission++;
             }
