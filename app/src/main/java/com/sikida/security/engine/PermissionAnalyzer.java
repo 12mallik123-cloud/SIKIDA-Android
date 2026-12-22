@@ -54,6 +54,21 @@ public final class PermissionAnalyzer {
         return Collections.unmodifiableList(granted);
     }
 
+    /** Returns selected sensitive permissions declared by an APK, whether or not granted. */
+    public List<String> findRequestedReviewPermissions(PackageInfo packageInfo) {
+        if (packageInfo == null || packageInfo.requestedPermissions == null) {
+            return Collections.emptyList();
+        }
+
+        List<String> requested = new ArrayList<>();
+        for (String permission : packageInfo.requestedPermissions) {
+            if (permission != null && REVIEW_PERMISSIONS.contains(permission)) {
+                requested.add(permission);
+            }
+        }
+        return Collections.unmodifiableList(requested);
+    }
+
     public List<String> toDisplayLabels(List<String> permissions) {
         if (permissions == null || permissions.isEmpty()) {
             return Collections.emptyList();
