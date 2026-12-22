@@ -842,6 +842,15 @@ public final class MainActivity extends Activity {
                 report.getSignerSha256Fingerprints().isEmpty() ? "UNKNOWN" : "INFO",
                 signatureColor);
 
+        String cryptoStatus = report.getCryptographicSignatureStatus();
+        int cryptoColor = "VERIFIED".equals(cryptoStatus) ? GREEN
+                : "NOT VERIFIED".equals(cryptoStatus) ? RED : AMBER;
+        String cryptoTag = "VERIFIED".equals(cryptoStatus) ? "OK"
+                : "NOT VERIFIED".equals(cryptoStatus) ? "REVIEW" : "UNKNOWN";
+        addFinding("CRYPTOGRAPHIC APK SIGNATURE",
+                report.getCryptographicSignatureDetails(),
+                cryptoTag, cryptoColor);
+
         String signerComparison = report.getInstalledSignerComparison();
         if ("MATCH".equals(signerComparison)) {
             addFinding("INSTALLED APP SIGNER CHECK",
