@@ -4,6 +4,7 @@ import com.sikida.security.engine.AppInventoryScanner;
 import com.sikida.security.model.AppAssessment;
 import com.sikida.security.engine.ApkAnalyzer;
 import com.sikida.security.model.ApkAnalysisResult;
+import com.sikida.security.model.ApkManifestAssessment;
 import com.sikida.security.model.ScanHistoryEntry;
 import com.sikida.security.data.ScanHistoryDatabase;
 
@@ -767,6 +768,27 @@ public final class MainActivity extends Activity {
                     "Android could not provide enough signer history to compare this APK with an installed package.",
                     "UNKNOWN", AMBER);
         }
+
+        ApkManifestAssessment manifest = report.getManifestAssessment();
+        boolean manifestReview = manifest.getExportedWithoutPermissionCount() > 0
+                || manifest.isDebuggable()
+                || manifest.isTestOnly()
+                || manifest.allowsCleartextTraffic();
+        StringBuilder manifestDetails = new StringBuilder();
+        manifestDetails.append("Exported components: ")
+                .append(manifest.getExportedComponentCount())
+                .append("\nExported components without complete permission protection: ")
+                .append(manifest.getExportedWithoutPermissionCount())
+                .append("\nDebuggable build: ").append(manifest.isDebuggable())
+                .append("\nTest-only package: ").append(manifest.isTestOnly())
+                .append("\nCleartext network traffic allowed: ")
+                .append(manifest.allowsCleartextTraffic())
+                .append("\nApplication backup enabled: ").append(manifest.allowsBackup())
+                .append("\nExported components can be legitimate; inspect their input validation and access controls.");
+        addFinding("MANIFEST ATTACK SURFACE",
+                manifestDetails.toString(),
+                manifestReview ? "REVIEW" : "INFO",
+                manifestReview ? AMBER : BLUE);
 
         if (report.getRequestedPermissions().isEmpty()) {
             addFinding("REQUESTED PERMISSIONS",
