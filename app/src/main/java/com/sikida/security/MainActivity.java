@@ -1,13 +1,13 @@
 package com.sikida.security;
 
+import com.sikida.security.engine.AppInventoryScanner;
+import com.sikida.security.model.AppAssessment;
+
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -33,10 +33,9 @@ import android.widget.TextView;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final int BG = Color.rgb(6, 11, 21);
@@ -51,6 +50,7 @@ public final class MainActivity extends Activity {
     private static final int RED = Color.rgb(255, 105, 125);
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
     private LinearLayout root;
     private LinearLayout results;
     private TextView scanStatus;
@@ -62,18 +62,6 @@ public final class MainActivity extends Activity {
     private boolean scanInProgress;
     private int thirdPartyApps;
     private int reviewFlags;
-
-    private static final List<String> REVIEW_PERMISSIONS = Arrays.asList(
-            "android.permission.READ_SMS",
-            "android.permission.RECEIVE_SMS",
-            "android.permission.SEND_SMS",
-            "android.permission.READ_CALL_LOG",
-            "android.permission.CAMERA",
-            "android.permission.RECORD_AUDIO",
-            "android.permission.ACCESS_FINE_LOCATION",
-            "android.permission.ACCESS_COARSE_LOCATION",
-            "android.permission.READ_CONTACTS"
-    );
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -88,6 +76,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        scanExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -314,6 +303,7 @@ public final class MainActivity extends Activity {
         handler.postDelayed(() -> {
             thirdPartyApps = 0;
             reviewFlags = 0;
+
             try {
                 addFinding("DEVICE PROFILE",
                         Build.MANUFACTURER + " " + Build.MODEL
@@ -321,24 +311,89 @@ public final class MainActivity extends Activity {
                         "INFO", BLUE);
                 checkScreenLock();
                 checkPatchLevel();
-                checkApps();
             } catch (Exception error) {
-                addFinding("PARTIAL SCAN",
-                        "Android limited access to part of the device inventory. Some checks may be unavailable.",
-                        "REVIEW", AMBER);
+                addFinding("PARTIAL DEVICE CHECK",
+                        "Android limited access to one or more device protection settings.",
+                        "UNKNOWN", AMBER);
             }
 
-            signalsValue.setText(String.valueOf(results.getChildCount()));
-            appsValue.setText(String.valueOf(thirdPartyApps));
-            reviewValue.setText(String.valueOf(reviewFlags));
-            scanStatus.setText("SCAN COMPLETE");
-            scanStatus.setTextColor(GREEN);
-            scanDetail.setText("Local checks finished. No settings, files, or app permissions were changed.");
-            scanButton.setText("SCAN AGAIN");
-            scanButton.setEnabled(true);
-            scanButton.setAlpha(1f);
-            scanInProgress = false;
-        }, 1050);
+            // Package inventory may be slow on devices with many installed apps.
+            // Keep PackageManager enumeration and permission analysis off the UI thread.
+            scanExecutor.execute(() -> {
+                try {
+                    AppInventoryScanner.ScanSnapshot snapshot =
+                            new AppInventoryScanner().scan(getApplicationContext());
+                    handler.post(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        renderAppScan(snapshot);
+                        completeScan();
+                    });
+                } catch (Exception error) {
+                    handler.post(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        addFinding("APP INVENTORY",
+                                "Android did not provide a complete visible app inventory. "
+                                        + "Some app checks may be unavailable.",
+                                "UNKNOWN", AMBER);
+                        completeScan();
+                    });
+                }
+            });
+        }, 350);
+    }
+
+    private void renderAppScan(AppInventoryScanner.ScanSnapshot snapshot) {
+        thirdPartyApps = snapshot.getThirdPartyAppCount();
+        List<AppAssessment> reviewApps = snapshot.getReviewApps();
+
+        int displayed = Math.min(reviewApps.size(), 12);
+        for (int i = 0; i < displayed; i++) {
+            AppAssessment app = reviewApps.get(i);
+            int color = app.getReviewScore() >= 40 ? RED
+                    : app.getReviewScore() >= 20 ? AMBER : BLUE;
+
+            addFinding(app.getAppName(),
+                    "Review priority: " + app.getReviewLevel()
+                            + " (" + app.getReviewScore() + "/100)"
+                            + "\nGranted sensitive permissions: "
+                            + String.join(", ", app.getGrantedPermissionLabels())
+                            + "\nThis score prioritizes permission review. It is not a malware probability.",
+                    "REVIEW", color);
+        }
+
+        if (reviewApps.size() > displayed) {
+            addFinding("MORE APPS TO REVIEW",
+                    (reviewApps.size() - displayed)
+                            + " additional apps have selected sensitive permissions. "
+                            + "The list is sorted by review priority.",
+                    "INFO", BLUE);
+        }
+
+        addFinding("APP INVENTORY",
+                snapshot.getVisiblePackageCount() + " visible packages returned by Android. "
+                        + thirdPartyApps + " non-system apps reviewed; "
+                        + reviewApps.size() + " apps have selected granted permissions to review.",
+                "INFO", MUTED);
+
+        if (reviewApps.isEmpty()) {
+            addFinding("APP PERMISSIONS",
+                    "No selected sensitive permission was found among the visible third-party apps. "
+                            + "This does not prove that every app is safe.",
+                    "INFO", GREEN);
+        }
+    }
+
+    private void completeScan() {
+        signalsValue.setText(String.valueOf(results.getChildCount()));
+        appsValue.setText(String.valueOf(thirdPartyApps));
+        reviewValue.setText(String.valueOf(reviewFlags));
+        scanStatus.setText("SCAN COMPLETE");
+        scanStatus.setTextColor(GREEN);
+        scanDetail.setText("Local checks finished. No settings, files, or app permissions were changed.");
+        scanButton.setText("SCAN AGAIN");
+        scanButton.setEnabled(true);
+        scanButton.setAlpha(1f);
+        scanInProgress = false;
     }
 
     private void checkScreenLock() {
@@ -395,93 +450,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    @SuppressWarnings("deprecation")
-    private void checkApps() {
-        List<PackageInfo> packages;
-        try {
-            packages = getPackageManager().getInstalledPackages(PackageManager.GET_PERMISSIONS);
-        } catch (Exception error) {
-            addFinding("INSTALLED APPS",
-                    "Android did not provide the visible app inventory to SIKIDA.",
-                    "UNKNOWN", AMBER);
-            return;
-        }
-
-        int flagged = 0;
-        for (PackageInfo info : packages) {
-            if (info.applicationInfo == null || getPackageName().equals(info.packageName)) {
-                continue;
-            }
-
-            boolean system = (info.applicationInfo.flags
-                    & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
-            if (system) continue;
-            thirdPartyApps++;
-
-            List<String> granted = new ArrayList<>();
-            String[] requested = info.requestedPermissions;
-            int[] flags = info.requestedPermissionsFlags;
-            if (requested != null) {
-                for (int i = 0; i < requested.length; i++) {
-                    boolean isGranted = flags != null && i < flags.length
-                            && (flags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0;
-                    if (isGranted && REVIEW_PERMISSIONS.contains(requested[i])) {
-                        granted.add(shortPermissionName(requested[i]));
-                    }
-                }
-            }
-
-            if (granted.isEmpty()) continue;
-            flagged++;
-
-            CharSequence label;
-            try {
-                label = getPackageManager().getApplicationLabel(info.applicationInfo);
-            } catch (Exception ignored) {
-                label = info.packageName;
-            }
-            String appName = label == null ? info.packageName : label.toString();
-            if (flagged <= 12) {
-                addFinding(appName,
-                        "Granted access: " + join(granted)
-                                + "\nThis access may be legitimate. Check whether it matches the app's purpose.",
-                        "CHECK APP", AMBER);
-            }
-        }
-
-        if (flagged > 12) {
-            addFinding("MORE APPS TO REVIEW",
-                    (flagged - 12) + " additional apps have selected permissions. Only the first 12 are listed above.",
-                    "INFO", BLUE);
-        }
-        addFinding("APP INVENTORY",
-                thirdPartyApps + " visible third-party apps reviewed. "
-                        + flagged + " had at least one selected permission marked as granted.",
-                "INFO", MUTED);
-
-        if (flagged == 0) {
-            addFinding("APP PERMISSIONS",
-                    "No selected sensitive permission was found in the visible third-party apps. This does not prove that every app is safe.",
-                    "INFO", GREEN);
-        }
-    }
-
-    private String shortPermissionName(String permission) {
-        String name = permission.substring(permission.lastIndexOf('.') + 1);
-        return name.toLowerCase(Locale.ROOT).replace('_', ' ');
-    }
-
-    private String join(List<String> values) {
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < values.size(); i++) {
-            if (i > 0) out.append(", ");
-            out.append(values.get(i));
-        }
-        return out.toString();
-    }
-
     private void addFinding(String title, String detail, String tag, int color) {
-        if ("HIGH".equals(tag) || "REVIEW".equals(tag) || "CHECK APP".equals(tag)) {
+        if ("HIGH".equals(tag) || "REVIEW".equals(tag) || "CHECK APP".equals(tag)
+                || "MODERATE".equals(tag) || "ELEVATED".equals(tag) || "LOW REVIEW".equals(tag)) {
             reviewFlags++;
         }
 
