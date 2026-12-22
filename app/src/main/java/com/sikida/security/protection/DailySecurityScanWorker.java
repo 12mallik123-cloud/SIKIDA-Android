@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters;
 import com.sikida.security.data.ScanHistoryDatabase;
 import com.sikida.security.engine.AppInventoryScanner;
 import com.sikida.security.model.AppAssessment;
+import com.sikida.security.privacy.AppInventoryConsent;
 
 import java.util.List;
 
@@ -35,6 +36,11 @@ public final class DailySecurityScanWorker extends Worker {
     @Override
     public Result doWork() {
         Context context = getApplicationContext();
+
+        if (!AppInventoryConsent.hasConsent(context)
+                || !ScheduledProtectionScheduler.isEnabled(context)) {
+            return Result.success();
+        }
 
         try {
             AppInventoryScanner.ScanSnapshot snapshot =
