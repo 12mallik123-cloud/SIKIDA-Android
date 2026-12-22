@@ -15,6 +15,7 @@ SIKIDA is a local-first Android security review utility. It inspects selected de
 ## Product features
 
 - Local device security checks for screen lock and Android security patch date.
+- Core device checks remain available without app-inventory consent.
 - Optional installed-app library with real Android app icons, package names, search, and filters for all / user / review-priority apps.
 - App detail actions: launch an app or open its Android app settings where available.
 - Selected granted permission review with transparent, explainable priority scoring.
