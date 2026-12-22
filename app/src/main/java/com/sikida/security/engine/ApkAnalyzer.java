@@ -10,6 +10,7 @@ import android.os.Build;
 import android.provider.OpenableColumns;
 
 import com.sikida.security.model.ApkAnalysisResult;
+import com.sikida.security.model.ApkCodeAnalysisResult;
 import com.sikida.security.model.ApkManifestAssessment;
 
 import java.io.File;
@@ -36,6 +37,7 @@ public final class ApkAnalyzer {
     private final RiskScoringEngine riskScoringEngine = new RiskScoringEngine();
     private final ApkManifestAnalyzer manifestAnalyzer = new ApkManifestAnalyzer();
     private final ApkCryptographicVerifier cryptographicVerifier = new ApkCryptographicVerifier();
+    private final ApkCodeAnalyzer codeAnalyzer = new ApkCodeAnalyzer();
 
     public ApkAnalysisResult analyze(Context context, Uri apkUri) throws IOException {
         if (context == null || apkUri == null) {
@@ -91,6 +93,7 @@ public final class ApkAnalyzer {
             List<String> fingerprints = extractSignerFingerprints(packageInfo);
             ApkCryptographicVerifier.VerificationReport cryptographicReport =
                     cryptographicVerifier.verify(cachedApk);
+            ApkCodeAnalysisResult codeAnalysis = codeAnalyzer.analyze(cachedApk);
             String signatureStatus = fingerprints.isEmpty()
                     ? "SIGNER CERTIFICATE METADATA UNAVAILABLE"
                     : "SIGNER CERTIFICATE METADATA FOUND";
@@ -117,7 +120,8 @@ public final class ApkAnalyzer {
                     cryptographicReport.getStatus(),
                     cryptographicReport.getDetails(),
                     installedSignerComparison,
-                    manifestAssessment);
+                    manifestAssessment,
+                    codeAnalysis);
         } finally {
             // The APK is retained only for the duration of this analysis.
             //noinspection ResultOfMethodCallIgnored
