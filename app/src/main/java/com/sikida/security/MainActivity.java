@@ -4,6 +4,8 @@ import com.sikida.security.engine.AppInventoryScanner;
 import com.sikida.security.model.AppAssessment;
 import com.sikida.security.engine.ApkAnalyzer;
 import com.sikida.security.model.ApkAnalysisResult;
+import com.sikida.security.model.ScanHistoryEntry;
+import com.sikida.security.data.ScanHistoryDatabase;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -36,6 +38,8 @@ import android.widget.TextView;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -64,8 +68,11 @@ public final class MainActivity extends Activity {
     private TextView reviewValue;
     private Button scanButton;
     private Button apkButton;
+    private Button historyButton;
+    private Button clearHistoryButton;
     private boolean scanInProgress;
     private boolean apkAnalysisInProgress;
+    private boolean historyLoading;
     private int thirdPartyApps;
     private int reviewFlags;
 
@@ -275,7 +282,15 @@ public final class MainActivity extends Activity {
 
         apkButton = secondaryButton("ANALYZE APK FILE");
         apkButton.setOnClickListener(v -> openApkPicker());
-        root.addView(apkButton, bottom(12));
+        root.addView(apkButton, bottom(10));
+
+        historyButton = secondaryButton("VIEW SCAN HISTORY");
+        historyButton.setOnClickListener(v -> showScanHistory());
+        root.addView(historyButton, bottom(10));
+
+        clearHistoryButton = secondaryButton("CLEAR SCAN HISTORY");
+        clearHistoryButton.setOnClickListener(v -> confirmClearScanHistory());
+        root.addView(clearHistoryButton, bottom(12));
 
         LinearLayout note = card();
         note.addView(text("PRIVACY & SCAN LIMITS", 9, CYAN, true), bottom(7));
@@ -297,10 +312,12 @@ public final class MainActivity extends Activity {
     }
 
     private void runScan() {
-        if (scanInProgress || apkAnalysisInProgress) return;
+        if (scanInProgress || apkAnalysisInProgress || historyLoading) return;
         scanInProgress = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
+        historyButton.setEnabled(false);
+        clearHistoryButton.setEnabled(false);
         scanButton.setText("SCANNING DEVICE...");
         scanButton.setAlpha(0.78f);
         scanStatus.setText("SCANNING • LOCAL CHECKS");
@@ -334,6 +351,7 @@ public final class MainActivity extends Activity {
                 try {
                     AppInventoryScanner.ScanSnapshot snapshot =
                             new AppInventoryScanner().scan(getApplicationContext());
+                    saveDeviceScanHistory(snapshot);
                     handler.post(() -> {
                         if (isFinishing() || isDestroyed()) return;
                         renderAppScan(snapshot);
@@ -405,6 +423,8 @@ public final class MainActivity extends Activity {
         scanButton.setEnabled(true);
         scanButton.setAlpha(1f);
         apkButton.setEnabled(true);
+        historyButton.setEnabled(true);
+        clearHistoryButton.setEnabled(true);
         scanInProgress = false;
     }
 
@@ -462,8 +482,162 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void saveDeviceScanHistory(AppInventoryScanner.ScanSnapshot snapshot) {
+        try (ScanHistoryDatabase database = new ScanHistoryDatabase(getApplicationContext())) {
+            int highestScore = 0;
+            String highestLevel = "NO REVIEW SIGNAL";
+            for (AppAssessment app : snapshot.getReviewApps()) {
+                if (app.getReviewScore() > highestScore) {
+                    highestScore = app.getReviewScore();
+                    highestLevel = app.getReviewLevel();
+                }
+            }
+            String details = snapshot.getThirdPartyAppCount()
+                    + " non-system apps reviewed; "
+                    + snapshot.getReviewApps().size()
+                    + " had selected granted permissions to review.";
+            database.record("DEVICE", "Device security scan", details,
+                    highestScore, highestLevel, null);
+        } catch (Exception ignored) {
+            // History is optional and must never cause a security scan to fail.
+        }
+    }
+
+    private void saveApkHistory(ApkAnalysisResult report) {
+        try (ScanHistoryDatabase database = new ScanHistoryDatabase(getApplicationContext())) {
+            String details = "Package: " + report.getPackageName()
+                    + "; requested permissions: " + report.getRequestedPermissions().size()
+                    + "; selected sensitive permissions: "
+                    + report.getReviewPermissionLabels().size();
+            database.record("APK", report.getDisplayName(), details,
+                    report.getReviewScore(), report.getReviewLevel(), report.getSha256());
+        } catch (Exception ignored) {
+            // History is optional and must never invalidate a completed APK analysis.
+        }
+    }
+
+    private void showScanHistory() {
+        if (scanInProgress || apkAnalysisInProgress || historyLoading) return;
+        historyLoading = true;
+        scanButton.setEnabled(false);
+        apkButton.setEnabled(false);
+        historyButton.setEnabled(false);
+        clearHistoryButton.setEnabled(false);
+        scanStatus.setText("LOADING LOCAL HISTORY");
+        scanStatus.setTextColor(CYAN);
+        scanDetail.setText("Reading recent scan summaries from this device.");
+        results.removeAllViews();
+
+        scanExecutor.execute(() -> {
+            List<ScanHistoryEntry> entries = null;
+            String failure = null;
+            try (ScanHistoryDatabase database = new ScanHistoryDatabase(getApplicationContext())) {
+                entries = database.getRecent(25);
+            } catch (Exception error) {
+                failure = error.getMessage() == null
+                        ? "Local scan history could not be opened." : error.getMessage();
+            }
+
+            List<ScanHistoryEntry> result = entries;
+            String errorMessage = failure;
+            handler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                historyLoading = false;
+                if (errorMessage != null) {
+                    addFinding("HISTORY UNAVAILABLE", errorMessage, "UNKNOWN", AMBER);
+                } else if (result == null || result.isEmpty()) {
+                    addFinding("NO SAVED SCANS",
+                            "Completed device scans and APK analyses will appear here. "
+                                    + "History stays on this device.",
+                            "INFO", BLUE);
+                } else {
+                    DateFormat dateFormat = DateFormat.getDateTimeInstance(
+                            DateFormat.MEDIUM, DateFormat.SHORT);
+                    for (ScanHistoryEntry entry : result) {
+                        int color = entry.getReviewScore() >= 40 ? RED
+                                : entry.getReviewScore() >= 20 ? AMBER : BLUE;
+                        StringBuilder details = new StringBuilder();
+                        details.append(entry.getScanType())
+                                .append(" • ")
+                                .append(dateFormat.format(new Date(entry.getCreatedAtMillis())))
+                                .append("\\n")
+                                .append(entry.getDetails())
+                                .append("\\nReview: ")
+                                .append(entry.getReviewLevel())
+                                .append(" (")
+                                .append(entry.getReviewScore())
+                                .append("/100)");
+                        if (entry.getSha256() != null) {
+                            details.append("\\nSHA-256: ").append(entry.getSha256());
+                        }
+                        addFinding(entry.getTitle(), details.toString(), "HISTORY", color);
+                    }
+                }
+
+                scanStatus.setText("LOCAL HISTORY");
+                scanStatus.setTextColor(GREEN);
+                scanDetail.setText("Showing up to 25 recent records. Up to 100 are retained locally.");
+                signalsValue.setText(String.valueOf(results.getChildCount()));
+                appsValue.setText("—");
+                reviewValue.setText("—");
+                scanButton.setEnabled(true);
+                apkButton.setEnabled(true);
+                historyButton.setEnabled(true);
+                clearHistoryButton.setEnabled(true);
+            });
+        });
+    }
+
+    private void confirmClearScanHistory() {
+        if (scanInProgress || apkAnalysisInProgress || historyLoading) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Clear scan history?")
+                .setMessage("This deletes saved scan summaries and APK hashes from this device. "
+                        + "It does not change installed apps, files, or device settings.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CLEAR", (dialog, which) -> clearScanHistory())
+                .show();
+    }
+
+    private void clearScanHistory() {
+        if (historyLoading) return;
+        historyLoading = true;
+        scanButton.setEnabled(false);
+        apkButton.setEnabled(false);
+        historyButton.setEnabled(false);
+        clearHistoryButton.setEnabled(false);
+        scanStatus.setText("CLEARING LOCAL HISTORY");
+        scanStatus.setTextColor(CYAN);
+
+        scanExecutor.execute(() -> {
+            String failure = null;
+            try (ScanHistoryDatabase database = new ScanHistoryDatabase(getApplicationContext())) {
+                database.clearAll();
+            } catch (Exception error) {
+                failure = error.getMessage() == null
+                        ? "Local scan history could not be cleared." : error.getMessage();
+            }
+            String errorMessage = failure;
+            handler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                historyLoading = false;
+                if (errorMessage != null) {
+                    addFinding("HISTORY NOT CLEARED", errorMessage, "UNKNOWN", AMBER);
+                    scanStatus.setText("HISTORY CLEAR FAILED");
+                    scanStatus.setTextColor(AMBER);
+                    scanButton.setEnabled(true);
+                    apkButton.setEnabled(true);
+                    historyButton.setEnabled(true);
+                    clearHistoryButton.setEnabled(true);
+                } else {
+                    showScanHistory();
+                }
+            });
+        });
+    }
+
     private void openApkPicker() {
-        if (apkAnalysisInProgress || scanInProgress) return;
+        if (apkAnalysisInProgress || scanInProgress || historyLoading) return;
 
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);
@@ -494,12 +668,14 @@ public final class MainActivity extends Activity {
     }
 
     private void analyzeSelectedApk(Uri apkUri) {
-        if (apkAnalysisInProgress || scanInProgress) return;
+        if (apkAnalysisInProgress || scanInProgress || historyLoading) return;
 
         apkAnalysisInProgress = true;
         scanButton.setEnabled(false);
         scanButton.setAlpha(0.78f);
         apkButton.setEnabled(false);
+        historyButton.setEnabled(false);
+        clearHistoryButton.setEnabled(false);
         apkButton.setText("ANALYZING APK...");
         apkButton.setAlpha(0.78f);
         scanStatus.setText("ANALYZING • LOCAL APK");
@@ -517,6 +693,7 @@ public final class MainActivity extends Activity {
         scanExecutor.execute(() -> {
             try {
                 ApkAnalysisResult report = new ApkAnalyzer().analyze(getApplicationContext(), apkUri);
+                saveApkHistory(report);
                 handler.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     renderApkReport(report);
@@ -634,6 +811,8 @@ public final class MainActivity extends Activity {
         apkButton.setText("ANALYZE ANOTHER APK");
         apkButton.setEnabled(true);
         apkButton.setAlpha(1f);
+        historyButton.setEnabled(true);
+        clearHistoryButton.setEnabled(true);
         apkAnalysisInProgress = false;
     }
 
