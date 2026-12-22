@@ -4,6 +4,7 @@ import com.sikida.security.engine.AppInventoryScanner;
 import com.sikida.security.model.AppAssessment;
 import com.sikida.security.engine.ApkAnalyzer;
 import com.sikida.security.model.ApkAnalysisResult;
+import com.sikida.security.model.ApkCodeAnalysisResult;
 import com.sikida.security.model.ApkManifestAssessment;
 import com.sikida.security.model.ScanHistoryEntry;
 import com.sikida.security.data.ScanHistoryDatabase;
@@ -892,6 +893,42 @@ public final class MainActivity extends Activity {
                 manifestDetails.toString(),
                 manifestReview ? "REVIEW" : "INFO",
                 manifestReview ? AMBER : BLUE);
+
+        ApkCodeAnalysisResult codeAnalysis = report.getCodeAnalysis();
+        StringBuilder structure = new StringBuilder();
+        structure.append("DEX files: ").append(codeAnalysis.getDexFileCount())
+                .append(" (scanned ").append(codeAnalysis.getScannedDexFileCount()).append(")")
+                .append("\nNative libraries: ").append(codeAnalysis.getNativeLibraryCount())
+                .append("\nEmbedded APK/JAR/ZIP archives: ")
+                .append(codeAnalysis.getEmbeddedArchiveCount())
+                .append("\nDEX bytes inspected: ")
+                .append(formatBytes(codeAnalysis.getDexBytesScanned()))
+                .append("\nDEX scan complete: ").append(codeAnalysis.isScanComplete());
+        addFinding("APK CODE STRUCTURE", structure.toString(),
+                codeAnalysis.isScanComplete() ? "INFO" : "PARTIAL",
+                codeAnalysis.isScanComplete() ? BLUE : AMBER);
+
+        if (codeAnalysis.getIndicators().isEmpty()) {
+            addFinding("DEX API INDICATORS",
+                    "No selected API references were found in the DEX data inspected. "
+                            + "This does not prove that the APK is safe.",
+                    "INFO", BLUE);
+        } else {
+            StringBuilder indicators = new StringBuilder();
+            int displayedIndicators = Math.min(codeAnalysis.getIndicators().size(), 8);
+            for (int i = 0; i < displayedIndicators; i++) {
+                if (i > 0) indicators.append(", ");
+                indicators.append(codeAnalysis.getIndicators().get(i));
+            }
+            if (codeAnalysis.getIndicators().size() > displayedIndicators) {
+                indicators.append(" and ")
+                        .append(codeAnalysis.getIndicators().size() - displayedIndicators)
+                        .append(" more");
+            }
+            addFinding("DEX API INDICATORS",
+                    indicators + "\nThese APIs have legitimate uses. Their presence is a code-review signal, not proof of malicious behavior.",
+                    "REVIEW", AMBER);
+        }
 
         if (report.getRequestedPermissions().isEmpty()) {
             addFinding("REQUESTED PERMISSIONS",
