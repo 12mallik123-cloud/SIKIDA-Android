@@ -5,15 +5,15 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Calculates a transparent permission-review priority.
+ * Calculates a transparent permission-review priority from granted or APK-requested permissions.
  * This is not a malware detector or a malware probability.
  */
 public final class RiskScoringEngine {
 
-    public Assessment evaluate(List<String> grantedPermissions) {
+    public Assessment evaluate(List<String> permissionsToReview) {
         Set<String> permissions = new HashSet<>();
-        if (grantedPermissions != null) {
-            permissions.addAll(grantedPermissions);
+        if (permissionsToReview != null) {
+            permissions.addAll(permissionsToReview);
         }
 
         int score = 0;
