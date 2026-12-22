@@ -173,7 +173,7 @@ public final class MainActivity extends Activity {
         eyebrow.setLetterSpacing(0.12f);
         copy.addView(eyebrow, bottom(9));
 
-        TextView headline = text("Your digital world,\\nunder watch.", 23, TEXT, true);
+        TextView headline = text("Your digital world,\nunder watch.", 23, TEXT, true);
         headline.setLineSpacing(dp(3), 1f);
         copy.addView(headline, bottom(8));
 
@@ -317,7 +317,7 @@ public final class MainActivity extends Activity {
             try {
                 addFinding("DEVICE PROFILE",
                         Build.MANUFACTURER + " " + Build.MODEL
-                                + "\\nAndroid " + Build.VERSION.RELEASE + "  •  API " + Build.VERSION.SDK_INT,
+                                + "\nAndroid " + Build.VERSION.RELEASE + "  •  API " + Build.VERSION.SDK_INT,
                         "INFO", BLUE);
                 checkScreenLock();
                 checkPatchLevel();
@@ -444,7 +444,7 @@ public final class MainActivity extends Activity {
             if (flagged <= 12) {
                 addFinding(appName,
                         "Granted access: " + join(granted)
-                                + "\\nThis access may be legitimate. Check whether it matches the app's purpose.",
+                                + "\nThis access may be legitimate. Check whether it matches the app's purpose.",
                         "CHECK APP", AMBER);
             }
         }
