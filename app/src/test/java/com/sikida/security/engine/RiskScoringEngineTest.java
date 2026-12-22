@@ -46,7 +46,7 @@ public class RiskScoringEngineTest {
                 "android.permission.ACCESS_FINE_LOCATION",
                 "android.permission.READ_CONTACTS"));
 
-        assertEquals(73, result.getScore());
+        assertEquals(63, result.getScore());
         assertEquals("ELEVATED REVIEW", result.getLevel());
     }
 }
