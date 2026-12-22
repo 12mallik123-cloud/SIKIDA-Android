@@ -747,6 +747,27 @@ public final class MainActivity extends Activity {
                 report.getSignerSha256Fingerprints().isEmpty() ? "UNKNOWN" : "INFO",
                 signatureColor);
 
+        String signerComparison = report.getInstalledSignerComparison();
+        if ("MATCH".equals(signerComparison)) {
+            addFinding("INSTALLED APP SIGNER CHECK",
+                    "The APK signing-certificate history overlaps the currently installed package. "
+                            + "This is a local compatibility check, not a safety verdict.",
+                    "INFO", GREEN);
+        } else if ("MISMATCH".equals(signerComparison)) {
+            addFinding("INSTALLED APP SIGNER CHECK",
+                    "No matching certificate was found between this APK and the installed package. "
+                            + "Do not treat it as a trusted update; verify its source and signing history.",
+                    "REVIEW", RED);
+        } else if ("NOT_INSTALLED".equals(signerComparison)) {
+            addFinding("INSTALLED APP SIGNER CHECK",
+                    "No installed app with this package name was found, so there is no local signer baseline.",
+                    "INFO", MUTED);
+        } else {
+            addFinding("INSTALLED APP SIGNER CHECK",
+                    "Android could not provide enough signer history to compare this APK with an installed package.",
+                    "UNKNOWN", AMBER);
+        }
+
         if (report.getRequestedPermissions().isEmpty()) {
             addFinding("REQUESTED PERMISSIONS",
                     "No requested permissions were returned by Android's package parser.",
