@@ -12,7 +12,8 @@ import java.util.List;
  */
 public final class OfflineSecurityAdvisor {
     public Insight analyze(int visibleThirdPartyApps, List<AppAssessment> reviewApps,
-                           boolean secureScreenLock, String patchAgeLabel) {
+                           boolean inventoryScanned, boolean secureScreenLock,
+                           String patchAgeLabel) {
         List<AppAssessment> apps = reviewApps == null
                 ? Collections.emptyList() : reviewApps;
         int elevated = 0;
@@ -25,6 +26,17 @@ public final class OfflineSecurityAdvisor {
         List<String> actions = new ArrayList<>();
         if (!secureScreenLock) {
             actions.add("Set a PIN, password or secure pattern in Android settings.");
+        }
+        if (!inventoryScanned) {
+            if (patchAgeLabel != null && !patchAgeLabel.trim().isEmpty()) {
+                actions.add(patchAgeLabel);
+            }
+            actions.add("Grant optional app inventory consent to review app icons and selected permission grants.");
+            actions.add("Open Android Privacy Dashboard or Permission Manager to inspect recent permission access.");
+            String summary = secureScreenLock
+                    ? "Device-level checks are complete. App inventory was not read because consent was not granted."
+                    : "A secure screen lock is not configured. App inventory was also skipped because consent was not granted.";
+            return new Insight(summary, actions, 0, 0, 0, 0);
         }
         if (elevated > 0) {
             actions.add("Review the " + elevated
