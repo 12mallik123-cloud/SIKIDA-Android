@@ -21,6 +21,7 @@ public final class ApkAnalysisResult {
     private final String reviewLevel;
     private final List<String> signerSha256Fingerprints;
     private final String signatureStatus;
+    private final String installedSignerComparison;
 
     public ApkAnalysisResult(
             String displayName,
@@ -37,7 +38,8 @@ public final class ApkAnalysisResult {
             int reviewScore,
             String reviewLevel,
             List<String> signerSha256Fingerprints,
-            String signatureStatus) {
+            String signatureStatus,
+            String installedSignerComparison) {
         this.displayName = displayName;
         this.appName = appName;
         this.packageName = packageName;
@@ -53,6 +55,7 @@ public final class ApkAnalysisResult {
         this.reviewLevel = reviewLevel;
         this.signerSha256Fingerprints = immutableCopy(signerSha256Fingerprints);
         this.signatureStatus = signatureStatus;
+        this.installedSignerComparison = installedSignerComparison;
     }
 
     private static List<String> immutableCopy(List<String> source) {
@@ -74,4 +77,5 @@ public final class ApkAnalysisResult {
     public String getReviewLevel() { return reviewLevel; }
     public List<String> getSignerSha256Fingerprints() { return signerSha256Fingerprints; }
     public String getSignatureStatus() { return signatureStatus; }
+    public String getInstalledSignerComparison() { return installedSignerComparison; }
 }
