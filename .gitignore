@@ -1,0 +1,13 @@
+# Local Android/Gradle state
+.gradle/
+**/build/
+local.properties
+
+# Signing material and secrets - never commit
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+.env
+.env.*
