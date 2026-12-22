@@ -7,11 +7,13 @@ import com.sikida.security.model.ApkAnalysisResult;
 import com.sikida.security.model.ApkManifestAssessment;
 import com.sikida.security.model.ScanHistoryEntry;
 import com.sikida.security.data.ScanHistoryDatabase;
+import com.sikida.security.protection.ScheduledProtectionScheduler;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.content.res.ColorStateList;
@@ -57,6 +59,7 @@ public final class MainActivity extends Activity {
     private static final int AMBER = Color.rgb(255, 190, 92);
     private static final int RED = Color.rgb(255, 105, 125);
     private static final int REQUEST_APK_FILE = 4201;
+    private static final int REQUEST_DAILY_SCAN_NOTIFICATIONS = 4202;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
@@ -71,6 +74,7 @@ public final class MainActivity extends Activity {
     private Button apkButton;
     private Button historyButton;
     private Button clearHistoryButton;
+    private Button scheduledProtectionButton;
     private boolean scanInProgress;
     private boolean apkAnalysisInProgress;
     private boolean historyLoading;
@@ -291,7 +295,12 @@ public final class MainActivity extends Activity {
 
         clearHistoryButton = secondaryButton("CLEAR SCAN HISTORY");
         clearHistoryButton.setOnClickListener(v -> confirmClearScanHistory());
-        root.addView(clearHistoryButton, bottom(12));
+        root.addView(clearHistoryButton, bottom(10));
+
+        scheduledProtectionButton = secondaryButton("ENABLE DAILY SECURITY SCANS");
+        scheduledProtectionButton.setOnClickListener(v -> toggleScheduledProtection());
+        root.addView(scheduledProtectionButton, bottom(12));
+        updateScheduledProtectionButton();
 
         LinearLayout note = card();
         note.addView(text("PRIVACY & SCAN LIMITS", 9, CYAN, true), bottom(7));
@@ -481,6 +490,91 @@ public final class MainActivity extends Activity {
                     "Patch value reported by Android: " + patch,
                     "INFO", MUTED);
         }
+    }
+
+    private void toggleScheduledProtection() {
+        if (ScheduledProtectionScheduler.isEnabled(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Disable daily scans?")
+                    .setMessage("SIKIDA will stop scheduling automatic local app-permission reviews. "
+                            + "Existing scan history will remain on this device.")
+                    .setNegativeButton("KEEP ENABLED", null)
+                    .setPositiveButton("DISABLE", (dialog, which) -> {
+                        ScheduledProtectionScheduler.disable(this);
+                        updateScheduledProtectionButton();
+                        scanStatus.setText("DAILY SCANS DISABLED");
+                        scanStatus.setTextColor(MUTED);
+                        scanDetail.setText("Automatic background scans are off.");
+                    })
+                    .show();
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Enable daily security scans?")
+                .setMessage("SIKIDA will review visible app permissions locally about once every 24 hours. "
+                        + "Android may delay the exact run time to protect battery life. "
+                        + "Only local notifications are used; no app list is uploaded.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("ENABLE", (dialog, which) -> requestNotificationsAndEnableDailyScans())
+                .show();
+    }
+
+    private void requestNotificationsAndEnableDailyScans() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{"android.permission.POST_NOTIFICATIONS"},
+                    REQUEST_DAILY_SCAN_NOTIFICATIONS);
+            return;
+        }
+        enableDailyScans(true);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_DAILY_SCAN_NOTIFICATIONS) return;
+
+        boolean notificationsGranted = grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        enableDailyScans(notificationsGranted);
+    }
+
+    private void enableDailyScans(boolean notificationsGranted) {
+        try {
+            ScheduledProtectionScheduler.enable(this);
+            updateScheduledProtectionButton();
+            scanStatus.setText("DAILY SCANS ENABLED");
+            scanStatus.setTextColor(GREEN);
+            scanDetail.setText(notificationsGranted
+                    ? "Local app-permission reviews are scheduled about every 24 hours."
+                    : "Daily local scans are scheduled, but Android notifications are not permitted.");
+            if (!notificationsGranted && Build.VERSION.SDK_INT >= 33) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Notifications are off")
+                        .setMessage("Daily scans are enabled. SIKIDA cannot show scan alerts until "
+                                + "you allow notifications in Android settings.")
+                        .setPositiveButton("OK", null)
+                        .show();
+            }
+        } catch (Exception error) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Could not enable daily scans")
+                    .setMessage("Android could not schedule the background scan. "
+                            + "Try again after restarting SIKIDA.")
+                    .setPositiveButton("OK", null)
+                    .show();
+        }
+    }
+
+    private void updateScheduledProtectionButton() {
+        if (scheduledProtectionButton == null) return;
+        scheduledProtectionButton.setText(ScheduledProtectionScheduler.isEnabled(this)
+                ? "DISABLE DAILY SECURITY SCANS"
+                : "ENABLE DAILY SECURITY SCANS");
     }
 
     private void saveDeviceScanHistory(AppInventoryScanner.ScanSnapshot snapshot) {
