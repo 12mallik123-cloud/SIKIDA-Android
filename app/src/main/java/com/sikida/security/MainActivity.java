@@ -2,12 +2,15 @@ package com.sikida.security;
 
 import com.sikida.security.engine.AppInventoryScanner;
 import com.sikida.security.model.AppAssessment;
+import com.sikida.security.engine.ApkAnalyzer;
+import com.sikida.security.model.ApkAnalysisResult;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Intent;
+import android.net.Uri;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -48,6 +51,7 @@ public final class MainActivity extends Activity {
     private static final int GREEN = Color.rgb(81, 231, 180);
     private static final int AMBER = Color.rgb(255, 190, 92);
     private static final int RED = Color.rgb(255, 105, 125);
+    private static final int REQUEST_APK_FILE = 4201;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
@@ -59,7 +63,9 @@ public final class MainActivity extends Activity {
     private TextView appsValue;
     private TextView reviewValue;
     private Button scanButton;
+    private Button apkButton;
     private boolean scanInProgress;
+    private boolean apkAnalysisInProgress;
     private int thirdPartyApps;
     private int reviewFlags;
 
@@ -265,12 +271,16 @@ public final class MainActivity extends Activity {
                         .show();
             }
         });
-        root.addView(settings, bottom(12));
+        root.addView(settings, bottom(10));
+
+        apkButton = secondaryButton("ANALYZE APK FILE");
+        apkButton.setOnClickListener(v -> openApkPicker());
+        root.addView(apkButton, bottom(12));
 
         LinearLayout note = card();
         note.addView(text("PRIVACY & SCAN LIMITS", 9, CYAN, true), bottom(7));
         TextView details = text(
-                "This preview checks selected device protections and visible app permission grants locally. A permission is a review signal, not proof of malware. Android does not let an ordinary app inspect other apps' private data or repair protected system vulnerabilities.",
+                "SIKIDA checks selected device protections, visible app permission grants, and APK metadata locally. APK analysis does not install or execute files. Permission signals are not proof of malware. Android does not let an ordinary app inspect other apps' private data or repair protected system vulnerabilities.",
                 10, MUTED, false);
         details.setLineSpacing(dp(3), 1f);
         note.addView(details);
@@ -287,7 +297,7 @@ public final class MainActivity extends Activity {
     }
 
     private void runScan() {
-        if (scanInProgress) return;
+        if (scanInProgress || apkAnalysisInProgress) return;
         scanInProgress = true;
         scanButton.setEnabled(false);
         scanButton.setText("SCANNING DEVICE...");
@@ -448,6 +458,173 @@ public final class MainActivity extends Activity {
                     "Patch value reported by Android: " + patch,
                     "INFO", MUTED);
         }
+    }
+
+    private void openApkPicker() {
+        if (apkAnalysisInProgress || scanInProgress) return;
+
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "application/vnd.android.package-archive",
+                "application/octet-stream"
+        });
+
+        try {
+            startActivityForResult(picker, REQUEST_APK_FILE);
+        } catch (Exception error) {
+            new AlertDialog.Builder(this)
+                    .setMessage("A file picker is not available on this device.")
+                    .setPositiveButton("OK", null)
+                    .show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_APK_FILE || resultCode != RESULT_OK
+                || data == null || data.getData() == null) {
+            return;
+        }
+        analyzeSelectedApk(data.getData());
+    }
+
+    private void analyzeSelectedApk(Uri apkUri) {
+        if (apkAnalysisInProgress || scanInProgress) return;
+
+        apkAnalysisInProgress = true;
+        apkButton.setEnabled(false);
+        apkButton.setText("ANALYZING APK...");
+        apkButton.setAlpha(0.78f);
+        scanStatus.setText("ANALYZING • LOCAL APK");
+        scanStatus.setTextColor(CYAN);
+        scanDetail.setText("Reading the selected APK locally. The file will not be installed or uploaded.");
+        signalsValue.setText("…");
+        appsValue.setText("1");
+        reviewValue.setText("…");
+        reviewFlags = 0;
+        results.removeAllViews();
+        addFinding("STATIC APK ANALYSIS",
+                "The file is being inspected locally. SIKIDA does not execute or install selected APK files.",
+                "INFO", BLUE);
+
+        scanExecutor.execute(() -> {
+            try {
+                ApkAnalysisResult report = new ApkAnalyzer().analyze(getApplicationContext(), apkUri);
+                handler.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    renderApkReport(report);
+                    completeApkAnalysis();
+                });
+            } catch (Exception error) {
+                String message = error.getMessage();
+                if (message == null || message.trim().isEmpty()) {
+                    message = "The selected file could not be analyzed.";
+                }
+                final String failure = message;
+                handler.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    addFinding("APK ANALYSIS FAILED", failure,
+                            "REVIEW", RED);
+                    completeApkAnalysis();
+                });
+            }
+        });
+    }
+
+    private void renderApkReport(ApkAnalysisResult report) {
+        addFinding("APPLICATION",
+                report.getAppName()
+                        + "\\nPackage: " + report.getPackageName()
+                        + "\\nVersion: " + report.getVersionName()
+                        + " (code " + report.getVersionCode() + ")",
+                "INFO", BLUE);
+
+        addFinding("ANDROID COMPATIBILITY",
+                "Minimum SDK: " + report.getMinSdk()
+                        + "\\nTarget SDK: " + report.getTargetSdk()
+                        + "\\nFile size: " + formatBytes(report.getFileSizeBytes()),
+                "INFO", MUTED);
+
+        addFinding("APK SHA-256",
+                report.getSha256(),
+                "INFO", CYAN);
+
+        int signatureColor = report.getSignerSha256Fingerprints().isEmpty() ? AMBER : GREEN;
+        StringBuilder signatures = new StringBuilder(report.getSignatureStatus());
+        for (String fingerprint : report.getSignerSha256Fingerprints()) {
+            signatures.append("\\nCertificate SHA-256: ").append(fingerprint);
+        }
+        signatures.append("\\nA certificate fingerprint identifies signing material; it does not establish publisher trust or prove the APK is safe.");
+        addFinding("SIGNATURE METADATA", signatures.toString(),
+                report.getSignerSha256Fingerprints().isEmpty() ? "UNKNOWN" : "INFO",
+                signatureColor);
+
+        if (report.getRequestedPermissions().isEmpty()) {
+            addFinding("REQUESTED PERMISSIONS",
+                    "No requested permissions were returned by Android's package parser.",
+                    "INFO", MUTED);
+        } else {
+            int displayed = Math.min(report.getRequestedPermissions().size(), 12);
+            StringBuilder permissions = new StringBuilder();
+            for (int i = 0; i < displayed; i++) {
+                if (i > 0) permissions.append(", ");
+                permissions.append(report.getRequestedPermissions().get(i));
+            }
+            if (report.getRequestedPermissions().size() > displayed) {
+                permissions.append(" and ")
+                        .append(report.getRequestedPermissions().size() - displayed)
+                        .append(" more");
+            }
+            addFinding("REQUESTED PERMISSIONS",
+                    report.getRequestedPermissions().size() + " permissions declared: "
+                            + permissions,
+                    "INFO", MUTED);
+        }
+
+        if (report.getReviewPermissionLabels().isEmpty()) {
+            addFinding("PERMISSION REVIEW",
+                    "No selected sensitive permissions were found in the APK manifest. "
+                            + "This does not prove that the APK is safe.",
+                    "INFO", GREEN);
+        } else {
+            int color = report.getReviewScore() >= 40 ? RED
+                    : report.getReviewScore() >= 20 ? AMBER : BLUE;
+            addFinding("PERMISSIONS TO REVIEW",
+                    report.getReviewLevel() + " (" + report.getReviewScore() + "/100)"
+                            + "\\nRequested sensitive permissions: "
+                            + String.join(", ", report.getReviewPermissionLabels())
+                            + "\\nThis is a review-priority heuristic, not a malware probability.",
+                    "REVIEW", color);
+        }
+
+        addFinding("ANALYSIS LIMIT",
+                "This is static metadata and permission analysis. It does not inspect runtime behavior, "
+                        + "DEX logic, native code behavior, network traffic, or prove that a file is benign.",
+                "INFO", MUTED);
+    }
+
+    private String formatBytes(long bytes) {
+        if (bytes < 1024L) return bytes + " B";
+        if (bytes < 1024L * 1024L) return String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    private void completeApkAnalysis() {
+        signalsValue.setText(String.valueOf(results.getChildCount()));
+        reviewValue.setText(String.valueOf(reviewFlags));
+        scanStatus.setText("APK REVIEW COMPLETE");
+        scanStatus.setTextColor(GREEN);
+        scanDetail.setText("Local static analysis finished. The selected APK was not installed or uploaded.");
+        scanButton.setText("RUN SECURITY SCAN");
+        scanButton.setEnabled(true);
+        scanButton.setAlpha(1f);
+        apkButton.setText("ANALYZE ANOTHER APK");
+        apkButton.setEnabled(true);
+        apkButton.setAlpha(1f);
+        apkAnalysisInProgress = false;
     }
 
     private void addFinding(String title, String detail, String tag, int color) {
