@@ -21,8 +21,8 @@ import java.util.zip.ZipFile;
  * API names are review indicators, not proof of malicious behavior.
  */
 public final class ApkCodeAnalyzer {
-    private static final long MAX_SINGLE_DEX_BYTES = 32L * 1024L * 1024L;
-    private static final long MAX_TOTAL_DEX_BYTES = 96L * 1024L * 1024L;
+    private static final long MAX_SINGLE_DEX_BYTES = 16L * 1024L * 1024L;
+    private static final long MAX_TOTAL_DEX_BYTES = 48L * 1024L * 1024L;
 
     private static final Indicator[] INDICATORS = new Indicator[]{
             new Indicator("DexClassLoader", "Dynamic DEX class loading API"),
@@ -118,9 +118,8 @@ public final class ApkCodeAnalyzer {
         return found;
     }
 
-    private boolean isDexEntry(String name) {
-        return name.matches("classes([2-9][0-9]*)?\\.dex")
-                || "classes.dex".equals(name);
+    static boolean isDexEntry(String name) {
+        return name != null && name.matches("classes([0-9]+)?\\.dex");
     }
 
     private byte[] readBounded(InputStream input, long expectedSize) throws IOException {
