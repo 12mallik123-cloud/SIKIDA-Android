@@ -425,7 +425,7 @@ public final class MainActivity extends Activity {
             handler.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 appCatalogLoading = false;
-                appsButton.setEnabled(AppInventoryConsent.hasConsent(this));
+                appsButton.setEnabled(true);
                 appsButton.setText("VIEW INSTALLED APPS");
                 if (!AppInventoryConsent.hasConsent(this)) {
                     scanStatus.setText("APP INVENTORY CONSENT REVOKED");
