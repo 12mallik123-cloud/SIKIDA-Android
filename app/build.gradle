@@ -1,13 +1,13 @@
+plugins {
+    id 'com.android.application'
+}
+
 def releaseStoreFile = System.getenv("SIKIDA_RELEASE_STORE_FILE")
 def releaseStorePassword = System.getenv("SIKIDA_RELEASE_STORE_PASSWORD")
 def releaseKeyAlias = System.getenv("SIKIDA_RELEASE_KEY_ALIAS")
 def releaseKeyPassword = System.getenv("SIKIDA_RELEASE_KEY_PASSWORD")
 def releaseSigningReady = [releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword]
         .every { value -> value != null && !value.trim().isEmpty() }
-
-plugins {
-    id 'com.android.application'
-}
 
 android {
     namespace 'com.sikida.security'
