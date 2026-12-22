@@ -12,6 +12,10 @@ import com.sikida.security.model.HashLookupResult;
 import com.sikida.security.data.ScanHistoryDatabase;
 import com.sikida.security.protection.ScheduledProtectionScheduler;
 import com.sikida.security.privacy.AppInventoryConsent;
+import com.sikida.security.engine.InstalledAppCatalogScanner;
+import com.sikida.security.intelligence.OfflineSecurityAdvisor;
+import com.sikida.security.model.InstalledAppEntry;
+import com.sikida.security.ui.AppCatalogDialog;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -20,6 +24,9 @@ import android.app.KeyguardManager;
 import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -82,6 +89,13 @@ public final class MainActivity extends Activity {
     private Button scheduledProtectionButton;
     private Button hashLookupButton;
     private Button inventoryPrivacyButton;
+    private Button appsButton;
+    private TextView connectionStatus;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback connectivityCallback;
+    private boolean appCatalogLoading;
+    private boolean secureScreenLockDetected;
+    private String patchRecommendation = "Check for Android security updates in device settings.";
     private String lastAnalyzedApkSha256;
     private boolean scanInProgress;
     private boolean apkAnalysisInProgress;
@@ -105,6 +119,18 @@ public final class MainActivity extends Activity {
             scanStatus.setTextColor(AMBER);
             scanDetail.setText("Choose whether SIKIDA may review your visible installed-app list. APK analysis remains available without this permission.");
         }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        registerConnectivityMonitor();
+    }
+
+    @Override
+    protected void onStop() {
+        unregisterConnectivityMonitor();
+        super.onStop();
     }
 
     @Override
@@ -176,11 +202,12 @@ public final class MainActivity extends Activity {
         identity.addView(subtitle);
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView live = text("●  LOCAL", 9, CYAN, true);
-        live.setLetterSpacing(0.05f);
-        live.setPadding(dp(10), dp(8), dp(10), dp(8));
-        live.setBackground(rounded(Color.rgb(13, 43, 54), 18));
-        top.addView(live);
+        connectionStatus = text("●  CHECKING", 8, CYAN, true);
+        connectionStatus.setLetterSpacing(0.035f);
+        connectionStatus.setPadding(dp(9), dp(8), dp(9), dp(8));
+        connectionStatus.setBackground(rounded(Color.rgb(13, 43, 54), 18));
+        top.addView(connectionStatus);
+        updateConnectivityStatus();
 
         root.addView(top, bottom(22));
     }
@@ -208,7 +235,7 @@ public final class MainActivity extends Activity {
         copy.addView(headline, bottom(8));
 
         TextView description = text(
-                "A focused security review that runs on your phone. No account. No cloud upload.",
+                "Local-first protection insights. Clear recommendations. You stay in control.",
                 11, MUTED, false);
         description.setLineSpacing(dp(3), 1f);
         copy.addView(description);
@@ -224,6 +251,7 @@ public final class MainActivity extends Activity {
         hero.addView(localTag);
 
         scanButton = primaryButton("RUN SECURITY SCAN");
+        setButtonIcon(scanButton, com.sikida.security.R.drawable.sikida_ic_shield);
         scanButton.setOnClickListener(v -> runScan());
         hero.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(49)));
 
@@ -295,12 +323,16 @@ public final class MainActivity extends Activity {
     private void buildControlCenter() {
         addSectionHeading("CONTROL CENTER", "Actions stay in your hands");
 
-        inventoryPrivacyButton = secondaryButton(AppInventoryConsent.hasConsent(this)
-                ? "REVOKE APP INVENTORY CONSENT" : "REVIEW APP INVENTORY PRIVACY");
+        inventoryPrivacyButton = iconButton(
+                com.sikida.security.R.drawable.sikida_ic_shield,
+                AppInventoryConsent.hasConsent(this)
+                        ? "REVOKE APP INVENTORY CONSENT" : "REVIEW APP INVENTORY PRIVACY");
         inventoryPrivacyButton.setOnClickListener(v -> manageInventoryConsent());
         root.addView(inventoryPrivacyButton, bottom(10));
 
-        Button settings = secondaryButton("OPEN DEVICE SECURITY SETTINGS");
+        Button settings = iconButton(
+                com.sikida.security.R.drawable.sikida_ic_settings,
+                "OPEN DEVICE SECURITY SETTINGS");
         settings.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
@@ -313,17 +345,25 @@ public final class MainActivity extends Activity {
         });
         root.addView(settings, bottom(10));
 
-        apkButton = secondaryButton("ANALYZE APK FILE");
+        appsButton = iconButton(com.sikida.security.R.drawable.sikida_ic_apps,
+                "VIEW INSTALLED APPS");
+        appsButton.setOnClickListener(v -> openAppCatalog());
+        root.addView(appsButton, bottom(10));
+
+        apkButton = iconButton(com.sikida.security.R.drawable.sikida_ic_file,
+                "ANALYZE APK FILE");
         apkButton.setOnClickListener(v -> openApkPicker());
         root.addView(apkButton, bottom(8));
 
-        hashLookupButton = secondaryButton("CHECK LAST APK HASH ONLINE");
+        hashLookupButton = iconButton(com.sikida.security.R.drawable.sikida_ic_cloud,
+                "CHECK LAST APK HASH ONLINE");
         hashLookupButton.setEnabled(false);
         hashLookupButton.setAlpha(0.45f);
         hashLookupButton.setOnClickListener(v -> confirmOnlineHashLookup());
         root.addView(hashLookupButton, bottom(10));
 
-        historyButton = secondaryButton("VIEW SCAN HISTORY");
+        historyButton = iconButton(com.sikida.security.R.drawable.sikida_ic_history,
+                "VIEW SCAN HISTORY");
         historyButton.setOnClickListener(v -> showScanHistory());
         root.addView(historyButton, bottom(10));
 
@@ -331,7 +371,8 @@ public final class MainActivity extends Activity {
         clearHistoryButton.setOnClickListener(v -> confirmClearScanHistory());
         root.addView(clearHistoryButton, bottom(10));
 
-        scheduledProtectionButton = secondaryButton("ENABLE DAILY SECURITY SCANS");
+        scheduledProtectionButton = iconButton(com.sikida.security.R.drawable.sikida_ic_clock,
+                "ENABLE DAILY SECURITY SCANS");
         scheduledProtectionButton.setOnClickListener(v -> toggleScheduledProtection());
         root.addView(scheduledProtectionButton, bottom(12));
         updateScheduledProtectionButton();
@@ -353,6 +394,141 @@ public final class MainActivity extends Activity {
         TextView sub = text(subtitle, 17, TEXT, true);
         heading.addView(sub);
         root.addView(heading, bottom(12));
+    }
+
+    private void openAppCatalog() {
+        if (!AppInventoryConsent.hasConsent(this)) {
+            showInventoryConsentDialog();
+            return;
+        }
+        if (scanInProgress || apkAnalysisInProgress || historyLoading
+                || onlineLookupInProgress || appCatalogLoading) return;
+
+        appCatalogLoading = true;
+        appsButton.setEnabled(false);
+        appsButton.setText("LOADING APP LIBRARY...");
+        scanStatus.setText("LOADING APP LIBRARY");
+        scanStatus.setTextColor(CYAN);
+        scanDetail.setText("Reading visible app names, icons and selected permission signals locally.");
+        scanExecutor.execute(() -> {
+            List<InstalledAppEntry> apps = null;
+            String failure = null;
+            try {
+                apps = new InstalledAppCatalogScanner().load(getApplicationContext());
+            } catch (Exception error) {
+                failure = error.getMessage() == null
+                        ? "Android could not load the visible app library." : error.getMessage();
+            }
+            List<InstalledAppEntry> result = apps;
+            String errorMessage = failure;
+            handler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                appCatalogLoading = false;
+                appsButton.setEnabled(AppInventoryConsent.hasConsent(this));
+                appsButton.setText("VIEW INSTALLED APPS");
+                if (errorMessage != null) {
+                    new AlertDialog.Builder(this)
+                            .setTitle("App library unavailable")
+                            .setMessage(errorMessage)
+                            .setPositiveButton("OK", null)
+                            .show();
+                    scanStatus.setText("APP LIBRARY UNAVAILABLE");
+                    scanStatus.setTextColor(AMBER);
+                    return;
+                }
+                scanStatus.setText("APP LIBRARY READY");
+                scanStatus.setTextColor(GREEN);
+                scanDetail.setText(result.size()
+                        + " visible apps loaded with their icons. All processing stayed on this device.");
+                AppCatalogDialog.show(this, result);
+            });
+        });
+    }
+
+    private void registerConnectivityMonitor() {
+        if (connectivityCallback != null) return;
+        connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (connectivityManager == null) {
+            updateConnectivityStatus();
+            return;
+        }
+        connectivityCallback = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network network) {
+                handler.post(MainActivity.this::updateConnectivityStatus);
+            }
+            @Override public void onLost(Network network) {
+                handler.post(MainActivity.this::updateConnectivityStatus);
+            }
+            @Override public void onCapabilitiesChanged(Network network,
+                    NetworkCapabilities capabilities) {
+                handler.post(MainActivity.this::updateConnectivityStatus);
+            }
+        };
+        try {
+            connectivityManager.registerDefaultNetworkCallback(connectivityCallback);
+        } catch (RuntimeException unavailable) {
+            connectivityCallback = null;
+        }
+        updateConnectivityStatus();
+    }
+
+    private void unregisterConnectivityMonitor() {
+        if (connectivityManager != null && connectivityCallback != null) {
+            try {
+                connectivityManager.unregisterNetworkCallback(connectivityCallback);
+            } catch (RuntimeException ignored) {
+                // Android may already have unregistered this callback.
+            }
+        }
+        connectivityCallback = null;
+    }
+
+    private void updateConnectivityStatus() {
+        if (connectionStatus == null) return;
+        boolean online = false;
+        try {
+            if (connectivityManager == null) {
+                connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            }
+            if (connectivityManager != null && Build.VERSION.SDK_INT >= 23) {
+                Network active = connectivityManager.getActiveNetwork();
+                NetworkCapabilities caps = active == null
+                        ? null : connectivityManager.getNetworkCapabilities(active);
+                online = caps != null
+                        && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            }
+        } catch (SecurityException ignored) {
+            online = false;
+        }
+        connectionStatus.setText(online ? "● ONLINE" : "● OFFLINE");
+        connectionStatus.setTextColor(online ? CYAN : AMBER);
+        connectionStatus.setBackground(rounded(
+                online ? Color.rgb(13, 43, 54) : Color.rgb(53, 38, 23), 18));
+        connectionStatus.setContentDescription(online
+                ? "Internet connected. Local security tools remain available."
+                : "Offline mode. Local security tools remain available.");
+    }
+
+    private Button iconButton(int iconRes, String label) {
+        Button button = secondaryButton(label);
+        setButtonIcon(button, iconRes);
+        return button;
+    }
+
+    private void setButtonIcon(Button button, int iconRes) {
+        try {
+            android.graphics.drawable.Drawable icon = getDrawable(iconRes);
+            if (icon != null) {
+                icon.setTint(CYAN);
+                int size = dp(19);
+                icon.setBounds(0, 0, size, size);
+                button.setCompoundDrawables(icon, null, null, null);
+                button.setCompoundDrawablePadding(dp(9));
+            }
+        } catch (RuntimeException ignored) {
+            // The text action remains usable if an optional icon cannot be loaded.
+        }
     }
 
     private void manageInventoryConsent() {
@@ -402,10 +578,12 @@ public final class MainActivity extends Activity {
             showInventoryConsentDialog();
             return;
         }
-        if (scanInProgress || apkAnalysisInProgress || historyLoading || onlineLookupInProgress) return;
+        if (scanInProgress || apkAnalysisInProgress || historyLoading
+                || onlineLookupInProgress || appCatalogLoading) return;
         scanInProgress = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
+        if (appsButton != null) appsButton.setEnabled(false);
         historyButton.setEnabled(false);
         clearHistoryButton.setEnabled(false);
         scanButton.setText("SCANNING DEVICE...");
@@ -500,6 +678,23 @@ public final class MainActivity extends Activity {
                             + "This does not prove that every app is safe.",
                     "INFO", GREEN);
         }
+
+        OfflineSecurityAdvisor.Insight insight = new OfflineSecurityAdvisor().analyze(
+                snapshot.getThirdPartyAppCount(), reviewApps,
+                secureScreenLockDetected, patchRecommendation);
+        StringBuilder advice = new StringBuilder(insight.getSummary());
+        advice.append("\n\nRecommended next steps:");
+        int adviceCount = Math.min(4, insight.getRecommendations().size());
+        for (int i = 0; i < adviceCount; i++) {
+            advice.append("\n").append(i + 1).append(". ")
+                    .append(insight.getRecommendations().get(i));
+        }
+        advice.append("\n\nEngine: explainable on-device expert rules. "
+                + "Works offline; no app inventory is sent to an AI service. "
+                + "It is not a generative model or a malware verdict.");
+        addFinding("SIKIDA INTELLIGENCE • OFFLINE",
+                advice.toString(), "EXPERT SYSTEM",
+                insight.getElevatedCount() > 0 ? AMBER : CYAN);
     }
 
     private void completeScan() {
@@ -515,12 +710,14 @@ public final class MainActivity extends Activity {
         apkButton.setEnabled(true);
         historyButton.setEnabled(true);
         clearHistoryButton.setEnabled(true);
+        if (appsButton != null) appsButton.setEnabled(AppInventoryConsent.hasConsent(this));
         scanInProgress = false;
     }
 
     private void checkScreenLock() {
         KeyguardManager manager = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
         boolean secure = manager != null && manager.isDeviceSecure();
+        secureScreenLockDetected = secure;
         if (secure) {
             addFinding("SCREEN LOCK",
                     "Android reports that a secure PIN, password, or pattern is configured.",
@@ -545,27 +742,32 @@ public final class MainActivity extends Activity {
             LocalDate date = LocalDate.parse(patch);
             long age = ChronoUnit.DAYS.between(date, LocalDate.now());
             if (age > 365) {
+                patchRecommendation = "Android security patch is older than 12 months. Check Samsung system updates.";
                 addFinding("ANDROID SECURITY PATCH",
                         "Reported patch: " + patch + " (" + age
                                 + " days old). Check for an official Samsung update.",
                         "HIGH", RED);
             } else if (age > 180) {
+                patchRecommendation = "Android security patch is over 6 months old. Check Samsung system updates.";
                 addFinding("ANDROID SECURITY PATCH",
                         "Reported patch: " + patch + " (" + age
                                 + " days old). Check for an official Samsung update.",
                         "REVIEW", AMBER);
             } else if (age < 0) {
+                patchRecommendation = "Device date and reported Android patch date do not align. Verify the device clock.";
                 addFinding("ANDROID SECURITY PATCH",
                         "Android reported " + patch
                                 + ". Verify the device date and check official update settings.",
                         "INFO", BLUE);
             } else {
+                patchRecommendation = "The reported patch date is recent. Keep automatic system updates enabled.";
                 addFinding("ANDROID SECURITY PATCH",
                         "Reported patch: " + patch
                                 + ". Continue checking for official Samsung updates.",
                         "OK", GREEN);
             }
         } catch (Exception ignored) {
+            patchRecommendation = "The patch date could not be interpreted. Check Android update settings manually.";
             addFinding("ANDROID SECURITY PATCH",
                     "Patch value reported by Android: " + patch,
                     "INFO", MUTED);
