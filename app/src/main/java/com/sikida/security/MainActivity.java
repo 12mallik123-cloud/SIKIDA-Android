@@ -11,6 +11,7 @@ import com.sikida.security.intelligence.CirclHashLookupClient;
 import com.sikida.security.model.HashLookupResult;
 import com.sikida.security.data.ScanHistoryDatabase;
 import com.sikida.security.protection.ScheduledProtectionScheduler;
+import com.sikida.security.privacy.AppInventoryConsent;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -35,6 +36,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.animation.LinearInterpolator;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -79,6 +81,7 @@ public final class MainActivity extends Activity {
     private Button clearHistoryButton;
     private Button scheduledProtectionButton;
     private Button hashLookupButton;
+    private Button inventoryPrivacyButton;
     private String lastAnalyzedApkSha256;
     private boolean scanInProgress;
     private boolean apkAnalysisInProgress;
@@ -93,8 +96,15 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         buildScreen();
-        runScan();
+        if (AppInventoryConsent.hasConsent(this)) {
+            runScan();
+        } else {
+            scanStatus.setText("CONSENT REQUIRED");
+            scanStatus.setTextColor(AMBER);
+            scanDetail.setText("Choose whether SIKIDA may review your visible installed-app list. APK analysis remains available without this permission.");
+        }
     }
 
     @Override
@@ -110,6 +120,13 @@ public final class MainActivity extends Activity {
         page.setClipToPadding(false);
         page.setVerticalScrollBarEnabled(false);
         page.setBackgroundColor(BG);
+        if (Build.VERSION.SDK_INT >= 30) {
+            page.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -126,7 +143,7 @@ public final class MainActivity extends Activity {
         root.addView(results, bottom(22));
         buildControlCenter();
 
-        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  PREVIEW 0.2.0", 9, MUTED, true);
+        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  VERSION 0.4.0", 9, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setLetterSpacing(0.08f);
         footer.setPadding(0, dp(10), 0, dp(4));
@@ -278,6 +295,11 @@ public final class MainActivity extends Activity {
     private void buildControlCenter() {
         addSectionHeading("CONTROL CENTER", "Actions stay in your hands");
 
+        inventoryPrivacyButton = secondaryButton(AppInventoryConsent.hasConsent(this)
+                ? "REVOKE APP INVENTORY CONSENT" : "REVIEW APP INVENTORY PRIVACY");
+        inventoryPrivacyButton.setOnClickListener(v -> manageInventoryConsent());
+        root.addView(inventoryPrivacyButton, bottom(10));
+
         Button settings = secondaryButton("OPEN DEVICE SECURITY SETTINGS");
         settings.setOnClickListener(v -> {
             try {
@@ -317,7 +339,7 @@ public final class MainActivity extends Activity {
         LinearLayout note = card();
         note.addView(text("PRIVACY & SCAN LIMITS", 9, CYAN, true), bottom(7));
         TextView details = text(
-                "SIKIDA checks selected device protections, visible app permission grants, and APK metadata locally. Optional online hash lookup requires confirmation and sends only the SHA-256 to CIRCL; the APK file is never uploaded. APK analysis does not install or execute files. Permission signals are not proof of malware. Android does not let an ordinary app inspect other apps' private data or repair protected system vulnerabilities.",
+                "Installed-app inventory is optional and requires your explicit consent. SIKIDA reads visible package names and selected granted permissions locally; it does not read other apps' private data or upload the inventory. You can revoke consent at any time, which also disables scheduled inventory scans. APK analysis is separately available and does not install or execute files. Optional CIRCL lookup sends only a SHA-256 hash after confirmation. Permission signals are not proof of malware.",
                 10, MUTED, false);
         details.setLineSpacing(dp(3), 1f);
         note.addView(details);
@@ -333,7 +355,53 @@ public final class MainActivity extends Activity {
         root.addView(heading, bottom(12));
     }
 
+    private void manageInventoryConsent() {
+        if (AppInventoryConsent.hasConsent(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Revoke app inventory consent?")
+                    .setMessage("SIKIDA will stop reading the visible installed-app list and disable scheduled inventory scans. APK file analysis and local scan history remain available.")
+                    .setNegativeButton("KEEP ENABLED", null)
+                    .setPositiveButton("REVOKE", (dialog, which) -> {
+                        AppInventoryConsent.revoke(this);
+                        ScheduledProtectionScheduler.disable(this);
+                        updateScheduledProtectionButton();
+                        inventoryPrivacyButton.setText("REVIEW APP INVENTORY PRIVACY");
+                        scanStatus.setText("APP INVENTORY CONSENT REVOKED");
+                        scanStatus.setTextColor(AMBER);
+                        scanDetail.setText("Installed-app inventory and scheduled inventory scans are disabled. APK analysis remains available.");
+                        results.removeAllViews();
+                        addFinding("PRIVACY CHOICE SAVED",
+                                "SIKIDA will no longer inspect the visible installed-app inventory until you grant consent again.",
+                                "LOCAL", GREEN);
+                    })
+                    .show();
+            return;
+        }
+        showInventoryConsentDialog();
+    }
+
+    private void showInventoryConsentDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Allow installed-app security review?")
+                .setMessage("SIKIDA can review the package names and selected granted permissions of apps Android makes visible to it. This information is processed locally on this phone and is not uploaded. Android may limit which apps are visible. SIKIDA cannot inspect other apps' private data or prove that an app is safe. You can revoke this choice at any time. Allowing this is optional; APK file analysis remains available if you decline.")
+                .setNegativeButton("NOT NOW", (dialog, which) -> {
+                    scanStatus.setText("APP INVENTORY NOT ENABLED");
+                    scanStatus.setTextColor(MUTED);
+                    scanDetail.setText("No installed-app inventory was read. You can still analyze APK files.");
+                })
+                .setPositiveButton("ALLOW LOCAL REVIEW", (dialog, which) -> {
+                    AppInventoryConsent.grant(this);
+                    inventoryPrivacyButton.setText("REVOKE APP INVENTORY CONSENT");
+                    runScan();
+                })
+                .show();
+    }
+
     private void runScan() {
+        if (!AppInventoryConsent.hasConsent(this)) {
+            showInventoryConsentDialog();
+            return;
+        }
         if (scanInProgress || apkAnalysisInProgress || historyLoading || onlineLookupInProgress) return;
         scanInProgress = true;
         scanButton.setEnabled(false);
