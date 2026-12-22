@@ -426,6 +426,12 @@ public final class MainActivity extends Activity {
                 appCatalogLoading = false;
                 appsButton.setEnabled(AppInventoryConsent.hasConsent(this));
                 appsButton.setText("VIEW INSTALLED APPS");
+                if (!AppInventoryConsent.hasConsent(this)) {
+                    scanStatus.setText("APP INVENTORY CONSENT REVOKED");
+                    scanStatus.setTextColor(AMBER);
+                    scanDetail.setText("The app list was not displayed because consent is no longer active.");
+                    return;
+                }
                 if (errorMessage != null) {
                     new AlertDialog.Builder(this)
                             .setTitle("App library unavailable")
@@ -619,10 +625,18 @@ public final class MainActivity extends Activity {
                 try {
                     AppInventoryScanner.ScanSnapshot snapshot =
                             new AppInventoryScanner().scan(getApplicationContext());
-                    saveDeviceScanHistory(snapshot);
+                    if (AppInventoryConsent.hasConsent(getApplicationContext())) {
+                        saveDeviceScanHistory(snapshot);
+                    }
                     handler.post(() -> {
                         if (isFinishing() || isDestroyed()) return;
-                        renderAppScan(snapshot);
+                        if (AppInventoryConsent.hasConsent(this)) {
+                            renderAppScan(snapshot);
+                        } else {
+                            addFinding("INVENTORY REVIEW STOPPED",
+                                    "Consent was revoked before results were displayed. No app list is shown.",
+                                    "PRIVACY", AMBER);
+                        }
                         completeScan();
                     });
                 } catch (Exception error) {
@@ -715,6 +729,7 @@ public final class MainActivity extends Activity {
     }
 
     private void checkScreenLock() {
+        secureScreenLockDetected = false;
         KeyguardManager manager = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
         boolean secure = manager != null && manager.isDeviceSecure();
         secureScreenLockDetected = secure;
@@ -899,7 +914,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showScanHistory() {
-        if (scanInProgress || apkAnalysisInProgress || historyLoading || onlineLookupInProgress) return;
+        if (scanInProgress || apkAnalysisInProgress || historyLoading
+                || onlineLookupInProgress || appCatalogLoading) return;
         historyLoading = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
@@ -1020,7 +1036,7 @@ public final class MainActivity extends Activity {
 
     private void confirmOnlineHashLookup() {
         if (onlineLookupInProgress || scanInProgress || apkAnalysisInProgress
-                || historyLoading || lastAnalyzedApkSha256 == null) {
+                || historyLoading || appCatalogLoading || lastAnalyzedApkSha256 == null) {
             return;
         }
 
@@ -1038,7 +1054,7 @@ public final class MainActivity extends Activity {
 
     private void performOnlineHashLookup() {
         if (onlineLookupInProgress || scanInProgress || apkAnalysisInProgress
-                || historyLoading || lastAnalyzedApkSha256 == null) {
+                || historyLoading || appCatalogLoading || lastAnalyzedApkSha256 == null) {
             return;
         }
 
@@ -1123,7 +1139,8 @@ public final class MainActivity extends Activity {
     }
 
     private void openApkPicker() {
-        if (apkAnalysisInProgress || scanInProgress || historyLoading || onlineLookupInProgress) return;
+        if (apkAnalysisInProgress || scanInProgress || historyLoading
+                || onlineLookupInProgress || appCatalogLoading) return;
 
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);
