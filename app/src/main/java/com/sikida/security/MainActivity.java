@@ -520,7 +520,7 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     renderApkReport(report);
-                    completeApkAnalysis();
+                    completeApkAnalysis(true);
                 });
             } catch (Exception error) {
                 String message = error.getMessage();
@@ -532,13 +532,17 @@ public final class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     addFinding("APK ANALYSIS FAILED", failure,
                             "UNKNOWN", AMBER);
-                    completeApkAnalysis();
+                    completeApkAnalysis(false);
                 });
             }
         });
     }
 
     private void renderApkReport(ApkAnalysisResult report) {
+        addFinding("SELECTED FILE",
+                report.getDisplayName() + " · " + formatBytes(report.getFileSizeBytes()),
+                "INFO", MUTED);
+
         addFinding("APPLICATION",
                 report.getAppName()
                         + "\nPackage: " + report.getPackageName()
@@ -616,12 +620,14 @@ public final class MainActivity extends Activity {
         return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
-    private void completeApkAnalysis() {
+    private void completeApkAnalysis(boolean succeeded) {
         signalsValue.setText(String.valueOf(results.getChildCount()));
         reviewValue.setText(String.valueOf(reviewFlags));
-        scanStatus.setText("APK REVIEW COMPLETE");
-        scanStatus.setTextColor(GREEN);
-        scanDetail.setText("Local static analysis finished. The selected APK was not installed or uploaded.");
+        scanStatus.setText(succeeded ? "APK REVIEW COMPLETE" : "APK ANALYSIS INCOMPLETE");
+        scanStatus.setTextColor(succeeded ? GREEN : AMBER);
+        scanDetail.setText(succeeded
+                ? "Local static analysis finished. The selected APK was not installed or uploaded."
+                : "No safety verdict was produced. The selected APK was not installed or uploaded.");
         scanButton.setText("RUN SECURITY SCAN");
         scanButton.setEnabled(true);
         scanButton.setAlpha(1f);
