@@ -9,6 +9,19 @@ import static org.junit.Assert.assertTrue;
 
 public class ApkCodeAnalyzerTest {
     @Test
+    public void recognizesMultidexFilesWithMultiDigitSuffixes() {
+        assertTrue(ApkCodeAnalyzer.isDexEntry("classes.dex"));
+        assertTrue(ApkCodeAnalyzer.isDexEntry("classes2.dex"));
+        assertTrue(ApkCodeAnalyzer.isDexEntry("classes10.dex"));
+    }
+
+    @Test
+    public void ignoresFilesThatAreNotDexEntries() {
+        assertFalse(ApkCodeAnalyzer.isDexEntry("resources.arsc"));
+        assertFalse(ApkCodeAnalyzer.isDexEntry("classes10.jar"));
+    }
+
+    @Test
     public void detectsDynamicCodeLoadingReference() {
         List<String> indicators = ApkCodeAnalyzer.findIndicators(
                 "Ldalvik/system/DexClassLoader;");
