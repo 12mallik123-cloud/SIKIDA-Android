@@ -1,68 +1,53 @@
-name: Build SIKIDA APK
+name: SIKIDA CI
 
 on:
   push:
     branches: [main, "feature/sikida-security-engine-v1"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Install Android 17 SDK
+      - name: Install Android SDK 37
         shell: bash
         run: |
           set -eu
           set +o pipefail
           SDKMANAGER="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          if [[ -z "$SDKMANAGER" ]]; then
-            echo "sdkmanager was not found in the preinstalled Android SDK."
-            exit 1
-          fi
+          test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
-          if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
-            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
-          fi
-
-      - name: Set up Gradle 9.6.0
-        uses: gradle/actions/setup-gradle@v4
+          if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.6.0"
-
-      - name: Run unit tests and build debug APK
-        run: gradle --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
-
-      - name: Verify APK and calculate checksum
+      - name: Test and build debug and release variants
+        run: gradle --no-daemon --stacktrace clean testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify debug APK and checksum
         shell: bash
         run: |
+          set -eu
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
-          test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
           sha256sum "$APK" > app/build/outputs/apk/debug/SHA256SUMS.txt
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: SIKIDA-debug-APK
+          name: SIKIDA-0.4.0-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
