@@ -300,6 +300,7 @@ public final class MainActivity extends Activity {
         if (scanInProgress || apkAnalysisInProgress) return;
         scanInProgress = true;
         scanButton.setEnabled(false);
+        apkButton.setEnabled(false);
         scanButton.setText("SCANNING DEVICE...");
         scanButton.setAlpha(0.78f);
         scanStatus.setText("SCANNING • LOCAL CHECKS");
@@ -403,6 +404,7 @@ public final class MainActivity extends Activity {
         scanButton.setText("SCAN AGAIN");
         scanButton.setEnabled(true);
         scanButton.setAlpha(1f);
+        apkButton.setEnabled(true);
         scanInProgress = false;
     }
 
@@ -495,6 +497,8 @@ public final class MainActivity extends Activity {
         if (apkAnalysisInProgress || scanInProgress) return;
 
         apkAnalysisInProgress = true;
+        scanButton.setEnabled(false);
+        scanButton.setAlpha(0.78f);
         apkButton.setEnabled(false);
         apkButton.setText("ANALYZING APK...");
         apkButton.setAlpha(0.78f);
@@ -527,7 +531,7 @@ public final class MainActivity extends Activity {
                 handler.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     addFinding("APK ANALYSIS FAILED", failure,
-                            "REVIEW", RED);
+                            "UNKNOWN", AMBER);
                     completeApkAnalysis();
                 });
             }
@@ -537,27 +541,27 @@ public final class MainActivity extends Activity {
     private void renderApkReport(ApkAnalysisResult report) {
         addFinding("APPLICATION",
                 report.getAppName()
-                        + "\\nPackage: " + report.getPackageName()
-                        + "\\nVersion: " + report.getVersionName()
+                        + "\nPackage: " + report.getPackageName()
+                        + "\nVersion: " + report.getVersionName()
                         + " (code " + report.getVersionCode() + ")",
                 "INFO", BLUE);
 
         addFinding("ANDROID COMPATIBILITY",
                 "Minimum SDK: " + report.getMinSdk()
-                        + "\\nTarget SDK: " + report.getTargetSdk()
-                        + "\\nFile size: " + formatBytes(report.getFileSizeBytes()),
+                        + "\nTarget SDK: " + report.getTargetSdk()
+                        + "\nFile size: " + formatBytes(report.getFileSizeBytes()),
                 "INFO", MUTED);
 
         addFinding("APK SHA-256",
                 report.getSha256(),
                 "INFO", CYAN);
 
-        int signatureColor = report.getSignerSha256Fingerprints().isEmpty() ? AMBER : GREEN;
+        int signatureColor = report.getSignerSha256Fingerprints().isEmpty() ? AMBER : BLUE;
         StringBuilder signatures = new StringBuilder(report.getSignatureStatus());
         for (String fingerprint : report.getSignerSha256Fingerprints()) {
-            signatures.append("\\nCertificate SHA-256: ").append(fingerprint);
+            signatures.append("\nCertificate SHA-256: ").append(fingerprint);
         }
-        signatures.append("\\nA certificate fingerprint identifies signing material; it does not establish publisher trust or prove the APK is safe.");
+        signatures.append("\nA certificate fingerprint identifies signing material; it does not establish publisher trust or prove the APK is safe.");
         addFinding("SIGNATURE METADATA", signatures.toString(),
                 report.getSignerSha256Fingerprints().isEmpty() ? "UNKNOWN" : "INFO",
                 signatureColor);
@@ -594,9 +598,9 @@ public final class MainActivity extends Activity {
                     : report.getReviewScore() >= 20 ? AMBER : BLUE;
             addFinding("PERMISSIONS TO REVIEW",
                     report.getReviewLevel() + " (" + report.getReviewScore() + "/100)"
-                            + "\\nRequested sensitive permissions: "
+                            + "\nRequested sensitive permissions: "
                             + String.join(", ", report.getReviewPermissionLabels())
-                            + "\\nThis is a review-priority heuristic, not a malware probability.",
+                            + "\nThis is a review-priority heuristic, not a malware probability.",
                     "REVIEW", color);
         }
 
