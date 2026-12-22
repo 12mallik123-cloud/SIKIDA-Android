@@ -36,7 +36,7 @@ public class OfflineSecurityAdvisorTest {
     public void neverClaimsAppsWereReviewedWithoutConsent() {
         OfflineSecurityAdvisor.Insight insight = advisor.analyze(
                 0, Collections.emptyList(), false, true, null);
-        assertTrue(insight.getSummary().contains("App inventory was not read"));
+        assertTrue(insight.getSummary().contains("App inventory was not reviewed"));
         assertTrue(insight.getRecommendations().get(0).contains("consent"));
     }
 
