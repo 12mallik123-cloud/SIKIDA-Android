@@ -37,8 +37,11 @@ public final class DailySecurityScanWorker extends Worker {
     public Result doWork() {
         Context context = getApplicationContext();
 
-        if (!AppInventoryConsent.hasConsent(context)
-                || !ScheduledProtectionScheduler.isEnabled(context)) {
+        if (!AppInventoryConsent.hasConsent(context)) {
+            ScheduledProtectionScheduler.disable(context);
+            return Result.success();
+        }
+        if (!ScheduledProtectionScheduler.isEnabled(context)) {
             return Result.success();
         }
 
