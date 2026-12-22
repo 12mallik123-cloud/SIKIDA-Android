@@ -42,7 +42,7 @@ public final class CirclHashLookupClient {
             connection.setUseCaches(false);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("User-Agent", "SIKIDA-Android/0.4.0");
+            connection.setRequestProperty("User-Agent", "SIKIDA-Android/0.5.0");
 
             int statusCode = connection.getResponseCode();
             if (statusCode == HttpURLConnection.HTTP_NOT_FOUND) {
