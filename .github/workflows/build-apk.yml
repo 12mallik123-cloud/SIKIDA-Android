@@ -29,6 +29,7 @@ jobs:
         shell: bash
         run: |
           set -eu
+          set +o pipefail
           SDKMANAGER="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           if [[ -z "$SDKMANAGER" ]]; then
             echo "sdkmanager was not found in the preinstalled Android SDK."
