@@ -35,7 +35,7 @@ If enabled, Android WorkManager periodically performs the same local permission 
 
 ## User choices and limitations
 
-Installed-app review is optional and can be declined or revoked. APK analysis remains available without inventory consent. Every online lookup requires separate confirmation. Local history can be cleared. SIKIDA does not inspect other apps' private data, execute APKs, detect all malware, or guarantee device security. Permission and static-code indicators are heuristics.
+Device-level checks for screen lock and Android patch date remain available without installed-app consent. Installed-app review is optional and can be declined or revoked. APK analysis remains available without inventory consent. Every online lookup requires separate confirmation. Local history can be cleared. SIKIDA does not inspect other apps' private data, execute APKs, detect all malware, or guarantee device security. Permission and static-code indicators are heuristics.
 
 ## Contact
 
