@@ -28,7 +28,7 @@ jobs:
       - name: Install Android 17 SDK
         shell: bash
         run: |
-          set -euo pipefail
+          set -eu
           SDKMANAGER="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           if [[ -z "$SDKMANAGER" ]]; then
             echo "sdkmanager was not found in the preinstalled Android SDK."
