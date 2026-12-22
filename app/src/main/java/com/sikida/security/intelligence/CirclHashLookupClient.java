@@ -40,6 +40,7 @@ public final class CirclHashLookupClient {
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "SIKIDA-Android/0.3.1");
 
@@ -101,10 +102,13 @@ public final class CirclHashLookupClient {
     }
 
     private String normalizeSha256(String hash) {
-        if (hash == null) return null;
-        String normalized = hash.trim().toLowerCase(Locale.ROOT);
-        if (!normalized.matches("[0-9a-f]{64}")) return null;
-        return normalized;
+        if (!isValidSha256(hash)) return null;
+        return hash.trim().toLowerCase(Locale.ROOT);
+    }
+
+    static boolean isValidSha256(String hash) {
+        if (hash == null) return false;
+        return hash.trim().matches("(?i)[0-9a-f]{64}");
     }
 
     private String readLimited(InputStream input) throws IOException {
