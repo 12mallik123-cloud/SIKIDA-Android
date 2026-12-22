@@ -115,6 +115,10 @@ public final class MainActivity extends Activity {
         if (AppInventoryConsent.hasConsent(this)) {
             runScan();
         } else {
+            if (ScheduledProtectionScheduler.isEnabled(this)) {
+                ScheduledProtectionScheduler.disable(this);
+                updateScheduledProtectionButton();
+            }
             scanStatus.setText("CONSENT REQUIRED");
             scanStatus.setTextColor(AMBER);
             scanDetail.setText("Choose whether SIKIDA may review your visible installed-app list. APK analysis remains available without this permission.");
@@ -565,7 +569,7 @@ public final class MainActivity extends Activity {
     private void showInventoryConsentDialog() {
         new AlertDialog.Builder(this)
                 .setTitle("Allow installed-app security review?")
-                .setMessage("SIKIDA can display app names and icons and review package names and selected granted permissions of apps Android makes visible to it. This information is processed locally on this phone and is not uploaded. Android may limit which apps are visible. SIKIDA cannot inspect other apps' private data or prove that an app is safe. You can revoke this choice at any time. Allowing this is optional; APK file analysis remains available if you decline.")
+                .setMessage("SIKIDA can display app names and icons and review package names and selected granted permissions of apps Android makes visible to it. This expanded catalogue is processed locally and is not uploaded. This information is processed locally on this phone and is not uploaded. Android may limit which apps are visible. SIKIDA cannot inspect other apps' private data or prove that an app is safe. You can revoke this choice at any time. Allowing this is optional; APK file analysis remains available if you decline.")
                 .setNegativeButton("NOT NOW", (dialog, which) -> {
                     scanStatus.setText("APP INVENTORY NOT ENABLED");
                     scanStatus.setTextColor(MUTED);
