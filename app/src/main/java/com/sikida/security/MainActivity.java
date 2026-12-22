@@ -366,7 +366,9 @@ public final class MainActivity extends Activity {
         historyButton.setOnClickListener(v -> showScanHistory());
         root.addView(historyButton, bottom(10));
 
-        clearHistoryButton = secondaryButton("CLEAR SCAN HISTORY");
+        clearHistoryButton = iconButton(
+                com.sikida.security.R.drawable.sikida_ic_trash,
+                "CLEAR SCAN HISTORY");
         clearHistoryButton.setOnClickListener(v -> confirmClearScanHistory());
         root.addView(clearHistoryButton, bottom(10));
 
@@ -1434,9 +1436,18 @@ public final class MainActivity extends Activity {
         heading.setOrientation(LinearLayout.HORIZONTAL);
         heading.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView dot = text("●", 10, color, true);
-        dot.setPadding(0, 0, dp(8), 0);
-        heading.addView(dot);
+        if (title.startsWith("SIKIDA INTELLIGENCE")) {
+            ImageView intelligenceIcon = new ImageView(this);
+            intelligenceIcon.setImageResource(com.sikida.security.R.drawable.sikida_ic_brain);
+            intelligenceIcon.setContentDescription("Offline expert system icon");
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(21), dp(21));
+            iconParams.rightMargin = dp(8);
+            heading.addView(intelligenceIcon, iconParams);
+        } else {
+            TextView dot = text("●", 10, color, true);
+            dot.setPadding(0, 0, dp(8), 0);
+            heading.addView(dot);
+        }
 
         TextView name = text(title, 11, TEXT, true);
         name.setLetterSpacing(0.025f);
