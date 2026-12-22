@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 /**
  * Stores the user's explicit, versioned disclosure decision for installed-app
- * inventory review. The preference is private to SIKIDA's app sandbox.
+ * inventory review and icon catalogue. The preference is private to SIKIDA's app sandbox.
  */
 public final class AppInventoryConsent {
     private static final String PREFERENCES = "sikida_privacy_settings";
