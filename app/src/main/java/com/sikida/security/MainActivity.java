@@ -112,17 +112,12 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         buildScreen();
-        if (AppInventoryConsent.hasConsent(this)) {
-            runScan();
-        } else {
-            if (ScheduledProtectionScheduler.isEnabled(this)) {
-                ScheduledProtectionScheduler.disable(this);
-                updateScheduledProtectionButton();
-            }
-            scanStatus.setText("CONSENT REQUIRED");
-            scanStatus.setTextColor(AMBER);
-            scanDetail.setText("Choose whether SIKIDA may review your visible installed-app list. APK analysis remains available without this permission.");
+        if (!AppInventoryConsent.hasConsent(this)
+                && ScheduledProtectionScheduler.isEnabled(this)) {
+            ScheduledProtectionScheduler.disable(this);
+            updateScheduledProtectionButton();
         }
+        runScan();
     }
 
     @Override
@@ -584,10 +579,6 @@ public final class MainActivity extends Activity {
     }
 
     private void runScan() {
-        if (!AppInventoryConsent.hasConsent(this)) {
-            showInventoryConsentDialog();
-            return;
-        }
         if (scanInProgress || apkAnalysisInProgress || historyLoading
                 || onlineLookupInProgress || appCatalogLoading) return;
         scanInProgress = true;
@@ -621,6 +612,15 @@ public final class MainActivity extends Activity {
                 addFinding("PARTIAL DEVICE CHECK",
                         "Android limited access to one or more device protection settings.",
                         "UNKNOWN", AMBER);
+            }
+
+            if (!AppInventoryConsent.hasConsent(this)) {
+                addFinding("APP INVENTORY SKIPPED",
+                        "You have not allowed installed-app review. Device protection checks are still available. "
+                                + "Use REVIEW APP INVENTORY PRIVACY to enable the optional app library.",
+                        "OPTIONAL", MUTED);
+                completeScan();
+                return;
             }
 
             // Package inventory may be slow on devices with many installed apps.
@@ -716,12 +716,15 @@ public final class MainActivity extends Activity {
     }
 
     private void completeScan() {
+        boolean inventoryAllowed = AppInventoryConsent.hasConsent(this);
         signalsValue.setText(String.valueOf(results.getChildCount()));
-        appsValue.setText(String.valueOf(thirdPartyApps));
+        appsValue.setText(inventoryAllowed ? String.valueOf(thirdPartyApps) : "—");
         reviewValue.setText(String.valueOf(reviewFlags));
-        scanStatus.setText("SCAN COMPLETE");
+        scanStatus.setText(inventoryAllowed ? "SCAN COMPLETE" : "DEVICE CHECKS COMPLETE");
         scanStatus.setTextColor(GREEN);
-        scanDetail.setText("Local checks finished. No settings, files, or app permissions were changed.");
+        scanDetail.setText(inventoryAllowed
+                ? "Local checks finished. No settings, files, or app permissions were changed."
+                : "Device checks finished locally. Installed-app inventory was skipped because consent was not granted.");
         scanButton.setText("SCAN AGAIN");
         scanButton.setEnabled(true);
         scanButton.setAlpha(1f);
