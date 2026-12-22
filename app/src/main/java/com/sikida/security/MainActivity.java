@@ -7,6 +7,8 @@ import com.sikida.security.model.ApkAnalysisResult;
 import com.sikida.security.model.ApkCodeAnalysisResult;
 import com.sikida.security.model.ApkManifestAssessment;
 import com.sikida.security.model.ScanHistoryEntry;
+import com.sikida.security.intelligence.CirclHashLookupClient;
+import com.sikida.security.model.HashLookupResult;
 import com.sikida.security.data.ScanHistoryDatabase;
 import com.sikida.security.protection.ScheduledProtectionScheduler;
 
@@ -76,9 +78,12 @@ public final class MainActivity extends Activity {
     private Button historyButton;
     private Button clearHistoryButton;
     private Button scheduledProtectionButton;
+    private Button hashLookupButton;
+    private String lastAnalyzedApkSha256;
     private boolean scanInProgress;
     private boolean apkAnalysisInProgress;
     private boolean historyLoading;
+    private boolean onlineLookupInProgress;
     private int thirdPartyApps;
     private int reviewFlags;
 
@@ -288,7 +293,13 @@ public final class MainActivity extends Activity {
 
         apkButton = secondaryButton("ANALYZE APK FILE");
         apkButton.setOnClickListener(v -> openApkPicker());
-        root.addView(apkButton, bottom(10));
+        root.addView(apkButton, bottom(8));
+
+        hashLookupButton = secondaryButton("CHECK LAST APK HASH ONLINE");
+        hashLookupButton.setEnabled(false);
+        hashLookupButton.setAlpha(0.45f);
+        hashLookupButton.setOnClickListener(v -> confirmOnlineHashLookup());
+        root.addView(hashLookupButton, bottom(10));
 
         historyButton = secondaryButton("VIEW SCAN HISTORY");
         historyButton.setOnClickListener(v -> showScanHistory());
@@ -323,7 +334,7 @@ public final class MainActivity extends Activity {
     }
 
     private void runScan() {
-        if (scanInProgress || apkAnalysisInProgress || historyLoading) return;
+        if (scanInProgress || apkAnalysisInProgress || historyLoading || onlineLookupInProgress) return;
         scanInProgress = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
@@ -613,7 +624,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showScanHistory() {
-        if (scanInProgress || apkAnalysisInProgress || historyLoading) return;
+        if (scanInProgress || apkAnalysisInProgress || historyLoading || onlineLookupInProgress) return;
         historyLoading = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
@@ -696,7 +707,7 @@ public final class MainActivity extends Activity {
     }
 
     private void clearScanHistory() {
-        if (historyLoading) return;
+        if (historyLoading || onlineLookupInProgress) return;
         historyLoading = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
@@ -732,8 +743,112 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void confirmOnlineHashLookup() {
+        if (onlineLookupInProgress || scanInProgress || apkAnalysisInProgress
+                || historyLoading || lastAnalyzedApkSha256 == null) {
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Check APK hash online?")
+                .setMessage("SIKIDA will send only the APK's SHA-256 hash to CIRCL hashlookup over HTTPS. "
+                        + "The APK file itself is not uploaded. CIRCL receives the hash query and normal "
+                        + "connection metadata such as your IP address. Its database lists known files; "
+                        + "a match does not prove the APK is safe, and no match does not prove it is malicious. "
+                        + "Source: CIRCL hashlookup (CC-BY).")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("SEND HASH ONLY", (dialog, which) -> performOnlineHashLookup())
+                .show();
+    }
+
+    private void performOnlineHashLookup() {
+        if (onlineLookupInProgress || scanInProgress || apkAnalysisInProgress
+                || historyLoading || lastAnalyzedApkSha256 == null) {
+            return;
+        }
+
+        final String hashToQuery = lastAnalyzedApkSha256;
+        onlineLookupInProgress = true;
+        scanButton.setEnabled(false);
+        apkButton.setEnabled(false);
+        hashLookupButton.setEnabled(false);
+        historyButton.setEnabled(false);
+        clearHistoryButton.setEnabled(false);
+        scheduledProtectionButton.setEnabled(false);
+        hashLookupButton.setText("CHECKING HASHLOOKUP...");
+        scanStatus.setText("ONLINE HASH CONTEXT");
+        scanStatus.setTextColor(CYAN);
+        scanDetail.setText("Sending only the selected APK's SHA-256 hash to CIRCL after your approval.");
+
+        scanExecutor.execute(() -> {
+            HashLookupResult lookupResult =
+                    new CirclHashLookupClient().lookup(hashToQuery);
+            handler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                renderHashLookupResult(lookupResult);
+                completeOnlineHashLookup();
+            });
+        });
+    }
+
+    private void renderHashLookupResult(HashLookupResult result) {
+        if (HashLookupResult.FOUND.equals(result.getStatus())) {
+            StringBuilder details = new StringBuilder();
+            details.append("File name: ").append(result.getFileName())
+                    .append("\nSource: ").append(result.getSource())
+                    .append("\nDataset: ").append(result.getDatabase())
+                    .append("\nRecorded file size: ").append(result.getFileSize());
+            if (result.getTrust() >= 0) {
+                details.append("\nCIRCL trust context: ").append(result.getTrust()).append("/100");
+                if (result.getTrust() > 50) {
+                    details.append(" (appears in multiple sources)");
+                } else if (result.getTrust() == 50) {
+                    details.append(" (no opinion)");
+                } else {
+                    details.append(" (lower confidence that the file is legitimate)");
+                }
+            } else {
+                details.append("\nCIRCL trust context: not supplied");
+            }
+            details.append("\n").append(result.getMessage())
+                    .append("\nSource attribution: CIRCL hashlookup (CC-BY).");
+
+            addFinding("CIRCL KNOWN-FILE MATCH",
+                    details.toString(), "KNOWN FILE", BLUE);
+        } else if (HashLookupResult.NOT_FOUND.equals(result.getStatus())) {
+            addFinding("CIRCL HASH NOT FOUND",
+                    result.getMessage()
+                            + "\nThe database has incomplete coverage; this is not a threat verdict.",
+                    "UNKNOWN", AMBER);
+        } else if (HashLookupResult.RATE_LIMITED.equals(result.getStatus())) {
+            addFinding("CIRCL LOOKUP RATE-LIMITED",
+                    result.getMessage(),
+                    "RETRY LATER", AMBER);
+        } else {
+            addFinding("CIRCL LOOKUP UNAVAILABLE",
+                    result.getMessage()
+                            + "\nThe offline APK analysis remains available.",
+                    "UNAVAILABLE", AMBER);
+        }
+    }
+
+    private void completeOnlineHashLookup() {
+        onlineLookupInProgress = false;
+        scanStatus.setText("ONLINE LOOKUP COMPLETE");
+        scanStatus.setTextColor(GREEN);
+        scanDetail.setText("Only the SHA-256 hash was queried. No APK bytes were uploaded.");
+        scanButton.setEnabled(true);
+        apkButton.setEnabled(true);
+        hashLookupButton.setText("CHECK LAST APK HASH ONLINE");
+        hashLookupButton.setEnabled(lastAnalyzedApkSha256 != null);
+        hashLookupButton.setAlpha(lastAnalyzedApkSha256 == null ? 0.45f : 1f);
+        historyButton.setEnabled(true);
+        clearHistoryButton.setEnabled(true);
+        scheduledProtectionButton.setEnabled(true);
+    }
+
     private void openApkPicker() {
-        if (apkAnalysisInProgress || scanInProgress || historyLoading) return;
+        if (apkAnalysisInProgress || scanInProgress || historyLoading || onlineLookupInProgress) return;
 
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);
@@ -764,9 +879,12 @@ public final class MainActivity extends Activity {
     }
 
     private void analyzeSelectedApk(Uri apkUri) {
-        if (apkAnalysisInProgress || scanInProgress || historyLoading) return;
+        if (apkAnalysisInProgress || scanInProgress || historyLoading || onlineLookupInProgress) return;
 
         apkAnalysisInProgress = true;
+        lastAnalyzedApkSha256 = null;
+        hashLookupButton.setEnabled(false);
+        hashLookupButton.setAlpha(0.45f);
         scanButton.setEnabled(false);
         scanButton.setAlpha(0.78f);
         apkButton.setEnabled(false);
@@ -832,6 +950,9 @@ public final class MainActivity extends Activity {
         addFinding("APK SHA-256",
                 report.getSha256(),
                 "INFO", CYAN);
+        lastAnalyzedApkSha256 = report.getSha256();
+        hashLookupButton.setEnabled(true);
+        hashLookupButton.setAlpha(1f);
 
         int signatureColor = report.getSignerSha256Fingerprints().isEmpty() ? AMBER : BLUE;
         StringBuilder signatures = new StringBuilder(report.getSignatureStatus());
