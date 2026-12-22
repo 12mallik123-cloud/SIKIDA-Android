@@ -573,6 +573,11 @@ public final class MainActivity extends Activity {
     }
 
     private void toggleScheduledProtection() {
+        if (!ScheduledProtectionScheduler.isEnabled(this)
+                && !AppInventoryConsent.hasConsent(this)) {
+            showInventoryConsentDialog();
+            return;
+        }
         if (ScheduledProtectionScheduler.isEnabled(this)) {
             new AlertDialog.Builder(this)
                     .setTitle("Disable daily scans?")
