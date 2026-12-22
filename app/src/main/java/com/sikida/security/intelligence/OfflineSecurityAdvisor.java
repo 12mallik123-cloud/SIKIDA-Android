@@ -31,11 +31,11 @@ public final class OfflineSecurityAdvisor {
             if (patchAgeLabel != null && !patchAgeLabel.trim().isEmpty()) {
                 actions.add(patchAgeLabel);
             }
-            actions.add("Grant optional app inventory consent to review app icons and selected permission grants.");
+            actions.add("Confirm local app inventory consent, then retry the app review if you want app-level permission insights.");
             actions.add("Open Android Privacy Dashboard or Permission Manager to inspect recent permission access.");
             String summary = secureScreenLock
-                    ? "Device-level checks are complete. App inventory was not read because consent was not granted."
-                    : "A secure screen lock is not configured. App inventory was also skipped because consent was not granted.";
+                    ? "Device-level checks are complete. App inventory was not reviewed in this scan."
+                    : "A secure screen lock is not configured. App inventory was also not reviewed in this scan.";
             return new Insight(summary, actions, 0, 0, 0, 0);
         }
         if (elevated > 0) {
