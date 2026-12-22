@@ -25,6 +25,7 @@ public final class ApkAnalysisResult {
     private final String cryptographicSignatureDetails;
     private final String installedSignerComparison;
     private final ApkManifestAssessment manifestAssessment;
+    private final ApkCodeAnalysisResult codeAnalysis;
 
     public ApkAnalysisResult(
             String displayName,
@@ -45,7 +46,8 @@ public final class ApkAnalysisResult {
             String cryptographicSignatureStatus,
             String cryptographicSignatureDetails,
             String installedSignerComparison,
-            ApkManifestAssessment manifestAssessment) {
+            ApkManifestAssessment manifestAssessment,
+            ApkCodeAnalysisResult codeAnalysis) {
         this.displayName = displayName;
         this.appName = appName;
         this.packageName = packageName;
@@ -65,6 +67,7 @@ public final class ApkAnalysisResult {
         this.cryptographicSignatureDetails = cryptographicSignatureDetails;
         this.installedSignerComparison = installedSignerComparison;
         this.manifestAssessment = manifestAssessment;
+        this.codeAnalysis = codeAnalysis;
     }
 
     private static List<String> immutableCopy(List<String> source) {
@@ -90,4 +93,5 @@ public final class ApkAnalysisResult {
     public String getCryptographicSignatureDetails() { return cryptographicSignatureDetails; }
     public String getInstalledSignerComparison() { return installedSignerComparison; }
     public ApkManifestAssessment getManifestAssessment() { return manifestAssessment; }
+    public ApkCodeAnalysisResult getCodeAnalysis() { return codeAnalysis; }
 }
