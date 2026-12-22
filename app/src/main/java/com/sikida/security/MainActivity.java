@@ -380,7 +380,7 @@ public final class MainActivity extends Activity {
         LinearLayout note = card();
         note.addView(text("PRIVACY & SCAN LIMITS", 9, CYAN, true), bottom(7));
         TextView details = text(
-                "Installed-app inventory is optional and requires your explicit consent. SIKIDA reads visible package names and selected granted permissions locally; it does not read other apps' private data or upload the inventory. You can revoke consent at any time, which also disables scheduled inventory scans. APK analysis is separately available and does not install or execute files. Optional CIRCL lookup sends only a SHA-256 hash after confirmation. Permission signals are not proof of malware.",
+                "Installed-app inventory is optional and requires your explicit consent. SIKIDA reads visible app names, icons, package names and selected granted permissions locally; it does not read other apps' private data or upload the catalogue. You can revoke consent at any time, which also disables scheduled inventory scans. APK analysis is separately available and does not install or execute files. Optional CIRCL lookup sends only a SHA-256 hash after confirmation. Permission signals are not proof of malware.",
                 10, MUTED, false);
         details.setLineSpacing(dp(3), 1f);
         note.addView(details);
@@ -565,7 +565,7 @@ public final class MainActivity extends Activity {
     private void showInventoryConsentDialog() {
         new AlertDialog.Builder(this)
                 .setTitle("Allow installed-app security review?")
-                .setMessage("SIKIDA can review the package names and selected granted permissions of apps Android makes visible to it. This information is processed locally on this phone and is not uploaded. Android may limit which apps are visible. SIKIDA cannot inspect other apps' private data or prove that an app is safe. You can revoke this choice at any time. Allowing this is optional; APK file analysis remains available if you decline.")
+                .setMessage("SIKIDA can display app names and icons and review package names and selected granted permissions of apps Android makes visible to it. This information is processed locally on this phone and is not uploaded. Android may limit which apps are visible. SIKIDA cannot inspect other apps' private data or prove that an app is safe. You can revoke this choice at any time. Allowing this is optional; APK file analysis remains available if you decline.")
                 .setNegativeButton("NOT NOW", (dialog, which) -> {
                     scanStatus.setText("APP INVENTORY NOT ENABLED");
                     scanStatus.setTextColor(MUTED);
@@ -987,7 +987,7 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmClearScanHistory() {
-        if (scanInProgress || apkAnalysisInProgress || historyLoading) return;
+        if (scanInProgress || apkAnalysisInProgress || historyLoading || appCatalogLoading) return;
         new AlertDialog.Builder(this)
                 .setTitle("Clear scan history?")
                 .setMessage("This deletes saved scan summaries and APK hashes from this device. "
@@ -998,7 +998,7 @@ public final class MainActivity extends Activity {
     }
 
     private void clearScanHistory() {
-        if (historyLoading || onlineLookupInProgress) return;
+        if (historyLoading || onlineLookupInProgress || appCatalogLoading) return;
         historyLoading = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
@@ -1559,14 +1559,14 @@ public final class MainActivity extends Activity {
         RadarView(Activity activity) {
             super(activity);
             setContentDescription("Animated SIKIDA security radar");
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+
         }
 
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             rotationAnimator = ValueAnimator.ofFloat(0f, 360f);
-            rotationAnimator.setDuration(5600);
+            rotationAnimator.setDuration(9000);
             rotationAnimator.setRepeatCount(ValueAnimator.INFINITE);
             rotationAnimator.setInterpolator(new LinearInterpolator());
             rotationAnimator.addUpdateListener(animation -> {
