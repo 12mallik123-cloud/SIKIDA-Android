@@ -89,6 +89,8 @@ public final class ApkAnalyzer {
             String signatureStatus = fingerprints.isEmpty()
                     ? "SIGNER CERTIFICATE METADATA UNAVAILABLE"
                     : "SIGNER CERTIFICATE METADATA FOUND";
+            String installedSignerComparison =
+                    compareWithInstalledPackage(context, packageInfo);
 
             return new ApkAnalysisResult(
                     displayName,
@@ -105,7 +107,8 @@ public final class ApkAnalyzer {
                     risk.getScore(),
                     risk.getLevel(),
                     fingerprints,
-                    signatureStatus);
+                    signatureStatus,
+                    installedSignerComparison);
         } finally {
             // The APK is retained only for the duration of this analysis.
             //noinspection ResultOfMethodCallIgnored
@@ -147,7 +150,6 @@ public final class ApkAnalyzer {
     @SuppressWarnings("deprecation")
     private List<String> extractSignerFingerprints(PackageInfo packageInfo) throws IOException {
         Signature[] signatures = null;
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             if (packageInfo.signingInfo != null) {
                 signatures = packageInfo.signingInfo.getApkContentsSigners();
@@ -155,7 +157,26 @@ public final class ApkAnalyzer {
         } else {
             signatures = packageInfo.signatures;
         }
+        return fingerprintSignatures(signatures);
+    }
 
+    @SuppressWarnings("deprecation")
+    private List<String> extractSigningHistoryFingerprints(PackageInfo packageInfo) throws IOException {
+        Signature[] signatures = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (packageInfo.signingInfo != null) {
+                signatures = packageInfo.signingInfo.getSigningCertificateHistory();
+                if (signatures == null || signatures.length == 0) {
+                    signatures = packageInfo.signingInfo.getApkContentsSigners();
+                }
+            }
+        } else {
+            signatures = packageInfo.signatures;
+        }
+        return fingerprintSignatures(signatures);
+    }
+
+    private List<String> fingerprintSignatures(Signature[] signatures) throws IOException {
         if (signatures == null || signatures.length == 0) {
             return Collections.emptyList();
         }
@@ -172,6 +193,33 @@ public final class ApkAnalyzer {
             }
         }
         return fingerprints;
+    }
+
+    @SuppressWarnings("deprecation")
+    private String compareWithInstalledPackage(Context context, PackageInfo apkInfo) throws IOException {
+        PackageInfo installedInfo;
+        PackageManager packageManager = context.getPackageManager();
+        try {
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? PackageManager.GET_SIGNING_CERTIFICATES
+                    : PackageManager.GET_SIGNATURES;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                installedInfo = packageManager.getPackageInfo(
+                        apkInfo.packageName, PackageManager.PackageInfoFlags.of(flags));
+            } else {
+                installedInfo = packageManager.getPackageInfo(apkInfo.packageName, flags);
+            }
+        } catch (PackageManager.NameNotFoundException notInstalled) {
+            return SignerLineageComparator.compare(
+                    Collections.emptyList(), Collections.emptyList(), false);
+        } catch (RuntimeException unavailable) {
+            return "UNAVAILABLE";
+        }
+
+        List<String> apkHistory = extractSigningHistoryFingerprints(apkInfo);
+        List<String> installedHistory = extractSigningHistoryFingerprints(installedInfo);
+        return SignerLineageComparator.compare(apkHistory, installedHistory, true);
     }
 
     private CopyResult copyAndHash(Context context, Uri uri, File destination) throws IOException {
