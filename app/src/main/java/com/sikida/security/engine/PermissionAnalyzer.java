@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Finds selected sensitive permissions that an installed app has actually
- * been granted. A match is a reason to review app behavior, not proof of malware.
+ * Finds selected sensitive permissions declared by APKs or granted to installed apps.
+ * A match is a reason to review app behavior, not proof of malware.
  */
 public final class PermissionAnalyzer {
     private static final Set<String> REVIEW_PERMISSIONS;
