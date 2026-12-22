@@ -10,6 +10,7 @@ import android.os.Build;
 import android.provider.OpenableColumns;
 
 import com.sikida.security.model.ApkAnalysisResult;
+import com.sikida.security.model.ApkManifestAssessment;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,6 +34,7 @@ public final class ApkAnalyzer {
 
     private final PermissionAnalyzer permissionAnalyzer = new PermissionAnalyzer();
     private final RiskScoringEngine riskScoringEngine = new RiskScoringEngine();
+    private final ApkManifestAnalyzer manifestAnalyzer = new ApkManifestAnalyzer();
 
     public ApkAnalysisResult analyze(Context context, Uri apkUri) throws IOException {
         if (context == null || apkUri == null) {
@@ -91,6 +93,7 @@ public final class ApkAnalyzer {
                     : "SIGNER CERTIFICATE METADATA FOUND";
             String installedSignerComparison =
                     compareWithInstalledPackage(context, packageInfo);
+            ApkManifestAssessment manifestAssessment = manifestAnalyzer.analyze(packageInfo);
 
             return new ApkAnalysisResult(
                     displayName,
@@ -108,7 +111,8 @@ public final class ApkAnalyzer {
                     risk.getLevel(),
                     fingerprints,
                     signatureStatus,
-                    installedSignerComparison);
+                    installedSignerComparison,
+                    manifestAssessment);
         } finally {
             // The APK is retained only for the duration of this analysis.
             //noinspection ResultOfMethodCallIgnored
@@ -118,7 +122,11 @@ public final class ApkAnalyzer {
 
     @SuppressWarnings("deprecation")
     private PackageInfo parsePackage(PackageManager packageManager, String apkPath) {
-        int flags = PackageManager.GET_PERMISSIONS;
+        int flags = PackageManager.GET_PERMISSIONS
+                | PackageManager.GET_ACTIVITIES
+                | PackageManager.GET_SERVICES
+                | PackageManager.GET_RECEIVERS
+                | PackageManager.GET_PROVIDERS;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             flags |= PackageManager.GET_SIGNING_CERTIFICATES;
         } else {
