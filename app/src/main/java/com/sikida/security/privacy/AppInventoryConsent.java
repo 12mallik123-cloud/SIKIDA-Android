@@ -9,7 +9,7 @@ import android.content.SharedPreferences;
  */
 public final class AppInventoryConsent {
     private static final String PREFERENCES = "sikida_privacy_settings";
-    private static final String CONSENT_KEY = "app_inventory_disclosure_v1_accepted";
+    private static final String CONSENT_KEY = "app_inventory_disclosure_v2_accepted";
 
     private AppInventoryConsent() { }
 
