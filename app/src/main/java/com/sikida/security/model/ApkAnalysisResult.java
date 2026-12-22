@@ -21,6 +21,8 @@ public final class ApkAnalysisResult {
     private final String reviewLevel;
     private final List<String> signerSha256Fingerprints;
     private final String signatureStatus;
+    private final String cryptographicSignatureStatus;
+    private final String cryptographicSignatureDetails;
     private final String installedSignerComparison;
     private final ApkManifestAssessment manifestAssessment;
 
@@ -40,6 +42,8 @@ public final class ApkAnalysisResult {
             String reviewLevel,
             List<String> signerSha256Fingerprints,
             String signatureStatus,
+            String cryptographicSignatureStatus,
+            String cryptographicSignatureDetails,
             String installedSignerComparison,
             ApkManifestAssessment manifestAssessment) {
         this.displayName = displayName;
@@ -57,6 +61,8 @@ public final class ApkAnalysisResult {
         this.reviewLevel = reviewLevel;
         this.signerSha256Fingerprints = immutableCopy(signerSha256Fingerprints);
         this.signatureStatus = signatureStatus;
+        this.cryptographicSignatureStatus = cryptographicSignatureStatus;
+        this.cryptographicSignatureDetails = cryptographicSignatureDetails;
         this.installedSignerComparison = installedSignerComparison;
         this.manifestAssessment = manifestAssessment;
     }
@@ -80,6 +86,8 @@ public final class ApkAnalysisResult {
     public String getReviewLevel() { return reviewLevel; }
     public List<String> getSignerSha256Fingerprints() { return signerSha256Fingerprints; }
     public String getSignatureStatus() { return signatureStatus; }
+    public String getCryptographicSignatureStatus() { return cryptographicSignatureStatus; }
+    public String getCryptographicSignatureDetails() { return cryptographicSignatureDetails; }
     public String getInstalledSignerComparison() { return installedSignerComparison; }
     public ApkManifestAssessment getManifestAssessment() { return manifestAssessment; }
 }
