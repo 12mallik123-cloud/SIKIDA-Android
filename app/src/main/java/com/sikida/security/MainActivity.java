@@ -317,7 +317,7 @@ public final class MainActivity extends Activity {
         LinearLayout note = card();
         note.addView(text("PRIVACY & SCAN LIMITS", 9, CYAN, true), bottom(7));
         TextView details = text(
-                "SIKIDA checks selected device protections, visible app permission grants, and APK metadata locally. APK analysis does not install or execute files. Permission signals are not proof of malware. Android does not let an ordinary app inspect other apps' private data or repair protected system vulnerabilities.",
+                "SIKIDA checks selected device protections, visible app permission grants, and APK metadata locally. Optional online hash lookup requires confirmation and sends only the SHA-256 to CIRCL; the APK file is never uploaded. APK analysis does not install or execute files. Permission signals are not proof of malware. Android does not let an ordinary app inspect other apps' private data or repair protected system vulnerabilities.",
                 10, MUTED, false);
         details.setLineSpacing(dp(3), 1f);
         note.addView(details);
