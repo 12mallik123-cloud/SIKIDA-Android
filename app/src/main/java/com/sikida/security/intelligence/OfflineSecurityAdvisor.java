@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * Explainable offline expert rules. This is not a generative or trained ML model.
- * Every insight is derived from already-collected local permission review signals.
+ * Insights are derived from local device checks and, when consent is granted, selected app permission signals.
  */
 public final class OfflineSecurityAdvisor {
     public Insight analyze(int visibleThirdPartyApps, List<AppAssessment> reviewApps,
