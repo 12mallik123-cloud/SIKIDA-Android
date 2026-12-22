@@ -621,6 +621,7 @@ public final class MainActivity extends Activity {
                         "You have not allowed installed-app review. Device protection checks are still available. "
                                 + "Use REVIEW APP INVENTORY PRIVACY to enable the optional app library.",
                         "OPTIONAL", MUTED);
+                renderOfflineAdvisor(0, java.util.Collections.emptyList(), false);
                 completeScan();
                 return;
             }
@@ -642,6 +643,7 @@ public final class MainActivity extends Activity {
                             addFinding("INVENTORY REVIEW STOPPED",
                                     "Consent was revoked before results were displayed. No app list is shown.",
                                     "PRIVACY", AMBER);
+                            renderOfflineAdvisor(0, java.util.Collections.emptyList(), false);
                         }
                         completeScan();
                     });
@@ -652,6 +654,7 @@ public final class MainActivity extends Activity {
                                 "Android did not provide a complete visible app inventory. "
                                         + "Some app checks may be unavailable.",
                                 "UNKNOWN", AMBER);
+                        renderOfflineAdvisor(0, java.util.Collections.emptyList(), false);
                         completeScan();
                     });
                 }
@@ -699,8 +702,14 @@ public final class MainActivity extends Activity {
                     "INFO", GREEN);
         }
 
+        renderOfflineAdvisor(snapshot.getThirdPartyAppCount(), reviewApps, true);
+    }
+
+    private void renderOfflineAdvisor(int visibleThirdPartyApps,
+                                      List<AppAssessment> reviewApps,
+                                      boolean inventoryScanned) {
         OfflineSecurityAdvisor.Insight insight = new OfflineSecurityAdvisor().analyze(
-                snapshot.getThirdPartyAppCount(), reviewApps,
+                visibleThirdPartyApps, reviewApps, inventoryScanned,
                 secureScreenLockDetected, patchRecommendation);
         StringBuilder advice = new StringBuilder(insight.getSummary());
         advice.append("\n\nRecommended next steps:");
