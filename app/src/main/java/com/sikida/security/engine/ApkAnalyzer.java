@@ -35,6 +35,7 @@ public final class ApkAnalyzer {
     private final PermissionAnalyzer permissionAnalyzer = new PermissionAnalyzer();
     private final RiskScoringEngine riskScoringEngine = new RiskScoringEngine();
     private final ApkManifestAnalyzer manifestAnalyzer = new ApkManifestAnalyzer();
+    private final ApkCryptographicVerifier cryptographicVerifier = new ApkCryptographicVerifier();
 
     public ApkAnalysisResult analyze(Context context, Uri apkUri) throws IOException {
         if (context == null || apkUri == null) {
@@ -88,6 +89,8 @@ public final class ApkAnalyzer {
                     : packageInfo.versionCode;
 
             List<String> fingerprints = extractSignerFingerprints(packageInfo);
+            ApkCryptographicVerifier.VerificationReport cryptographicReport =
+                    cryptographicVerifier.verify(cachedApk);
             String signatureStatus = fingerprints.isEmpty()
                     ? "SIGNER CERTIFICATE METADATA UNAVAILABLE"
                     : "SIGNER CERTIFICATE METADATA FOUND";
@@ -111,6 +114,8 @@ public final class ApkAnalyzer {
                     risk.getLevel(),
                     fingerprints,
                     signatureStatus,
+                    cryptographicReport.getStatus(),
+                    cryptographicReport.getDetails(),
                     installedSignerComparison,
                     manifestAssessment);
         } finally {
