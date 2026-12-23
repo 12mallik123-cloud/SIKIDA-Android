@@ -24,6 +24,8 @@ import com.sikida.security.model.AppAssessment;
 import com.sikida.security.privacy.AppInventoryConsent;
 
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Records a narrow set of system events after the user enables Ultra Defense:
@@ -34,11 +36,36 @@ import java.util.List;
 public final class DeviceSecurityEventReceiver extends BroadcastReceiver {
     private static final String CHANNEL_ID = "sikida_ultra_defense";
     private static final int NOTIFICATION_ID_BASE = 8400;
+    private static final ExecutorService EVENT_EXECUTOR =
+            Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "SIKIDA-DeviceEvents");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !UltraDefensePreferences.isEnabled(context)) return;
 
+        PendingResult pending = goAsync();
+        Context appContext = context.getApplicationContext();
+        Intent eventIntent = new Intent(intent);
+        try {
+            EVENT_EXECUTOR.execute(() -> {
+                try {
+                    processEvent(appContext, eventIntent);
+                } catch (RuntimeException ignored) {
+                    // A failed event review must never interfere with Android system actions.
+                } finally {
+                    pending.finish();
+                }
+            });
+        } catch (RuntimeException rejected) {
+            pending.finish();
+        }
+    }
+
+    private void processEvent(Context context, Intent intent) {
         String action = intent.getAction();
         if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
             handleBluetoothState(context, intent);
