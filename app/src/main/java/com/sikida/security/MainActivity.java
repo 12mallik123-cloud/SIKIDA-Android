@@ -914,10 +914,6 @@ public final class MainActivity extends Activity {
                     .show();
             return;
         }
-        if (!AppInventoryConsent.hasConsent(this)) {
-            showInventoryConsentDialog();
-            return;
-        }
         new AlertDialog.Builder(this)
                 .setTitle("Enable Ultra Defense?")
                 .setMessage("With your approval, SIKIDA watches Bluetooth radio state, Bluetooth profile connections and incoming pairing requests and can show local alerts. App install, update and removal events are reviewed only if you separately enable app-inventory consent. Network type, internet validation, captive-portal and metered status are monitored while SIKIDA is open. Event summaries stay on this phone. This does not block installations, identify Bluetooth file-transfer contents, inspect messages, or read other apps’ private data. Bluetooth and notification permissions are requested separately when needed.")
