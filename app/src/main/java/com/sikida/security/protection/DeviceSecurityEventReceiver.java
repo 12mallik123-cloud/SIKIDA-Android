@@ -6,6 +6,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -40,9 +41,15 @@ public final class DeviceSecurityEventReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
             handleBluetoothState(context, intent);
+        } else if (BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED.equals(action)) {
+            handleBluetoothConnection(context, intent);
         } else if (Intent.ACTION_PACKAGE_ADDED.equals(action)) {
             if (AppInventoryConsent.hasConsent(context)) {
                 handlePackageAdded(context, intent);
+            }
+        } else if (Intent.ACTION_PACKAGE_REMOVED.equals(action)) {
+            if (AppInventoryConsent.hasConsent(context)) {
+                handlePackageRemoved(context, intent);
             }
         }
     }
@@ -66,6 +73,44 @@ public final class DeviceSecurityEventReceiver extends BroadcastReceiver {
             postNotification(context, "Bluetooth is on",
                     "Check pairing and transfer requests. Accept only devices you recognize.");
         }
+    }
+
+    private void handleBluetoothConnection(Context context, Intent intent) {
+        int state = intent.getIntExtra(BluetoothAdapter.EXTRA_CONNECTION_STATE,
+                BluetoothProfile.STATE_DISCONNECTED);
+        if (state != BluetoothProfile.STATE_CONNECTED
+                && state != BluetoothProfile.STATE_DISCONNECTED) {
+            return;
+        }
+
+        boolean connected = state == BluetoothProfile.STATE_CONNECTED;
+        String title = connected
+                ? "Bluetooth device connected"
+                : "Bluetooth profile disconnected";
+        String details = connected
+                ? "Android reported a Bluetooth profile connection. SIKIDA cannot determine whether a file is being transferred or inspect Bluetooth payloads. Do not approve unexpected pairing or transfer requests."
+                : "Android reported that a Bluetooth profile connection ended.";
+        recordEvent(context, title, details, 0, "INFO");
+        if (connected) {
+            postNotification(context, "Bluetooth connection changed",
+                    "A Bluetooth profile connected. Review the device shown by Android and reject anything you do not recognize.");
+        }
+    }
+
+    private void handlePackageRemoved(Context context, Intent intent) {
+        Uri packageUri = intent.getData();
+        if (packageUri == null || !"package".equals(packageUri.getScheme())) return;
+        String packageName = packageUri.getSchemeSpecificPart();
+        if (packageName == null || packageName.trim().isEmpty()
+                || packageName.equals(context.getPackageName())) {
+            return;
+        }
+        boolean replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
+        String title = replacing ? "App update in progress" : "App removed: " + packageName;
+        String details = replacing
+                ? "Android reported package removal as part of an app replacement/update."
+                : "Android reported that this app package was removed. SIKIDA did not uninstall it.";
+        recordEvent(context, title, details + "\nPackage: " + packageName, 0, "INFO");
     }
 
     @SuppressWarnings("deprecation")
