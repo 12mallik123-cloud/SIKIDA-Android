@@ -83,6 +83,18 @@ public final class SharedFileAnalyzer {
         if ("ZIP_CONTAINER".equals(type)) {
             signals.add("Archive container detected. SIKIDA did not extract or recursively inspect its contents.");
         }
+        if (mime.startsWith("image/") && !isImageType(type)) {
+            signals.add("Android reported an image MIME type, but the file signature did not match a recognized image format.");
+        }
+        if (isImageType(type) && !mime.startsWith("image/")
+                && !"unknown".equals(mime) && !"application/octet-stream".equals(mime)) {
+            signals.add("The detected image signature does not match the MIME type reported by Android.");
+        }
+        if ("ISO_MEDIA_CONTAINER".equals(type) || "AVI_VIDEO".equals(type)
+                || "WAV_AUDIO".equals(type) || "MP3_AUDIO".equals(type)
+                || "OGG_MEDIA".equals(type) || "FLAC_AUDIO".equals(type)) {
+            signals.add("Media container signature detected. SIKIDA did not decode or play the media.");
+        }
         if (lowerName.endsWith(".docm") || lowerName.endsWith(".xlsm")
                 || lowerName.endsWith(".pptm")) {
             signals.add("Macro-enabled Office file extension detected. Embedded macros were not extracted or executed.");
@@ -131,6 +143,20 @@ public final class SharedFileAnalyzer {
         if (starts(data, new int[]{0x7F, 0x45, 0x4C, 0x46})) return "ELF_EXECUTABLE";
         if (starts(data, new int[]{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1})) return "OLE_CONTAINER";
         if (startsAscii(data, "RIFF") && containsAsciiAt(data, "WEBP", 8)) return "WEBP";
+        if (startsAscii(data, "RIFF") && containsAsciiAt(data, "WAVE", 8)) return "WAV_AUDIO";
+        if (startsAscii(data, "RIFF") && containsAsciiAt(data, "AVI ", 8)) return "AVI_VIDEO";
+        if (startsAscii(data, "ID3")) return "MP3_AUDIO";
+        if (startsAscii(data, "OggS")) return "OGG_MEDIA";
+        if (startsAscii(data, "fLaC")) return "FLAC_AUDIO";
+        if (containsAsciiAt(data, "ftyp", 4) && data.length >= 12) {
+            String brand = new String(data, 8, 4, java.nio.charset.StandardCharsets.US_ASCII);
+            if ("avif".equals(brand) || "avis".equals(brand)) return "AVIF_IMAGE";
+            if ("heic".equals(brand) || "heix".equals(brand) || "hevc".equals(brand)
+                    || "hevx".equals(brand) || "mif1".equals(brand) || "msf1".equals(brand)) {
+                return "HEIF_IMAGE";
+            }
+            return "ISO_MEDIA_CONTAINER";
+        }
         if (starts(data, new int[]{0x50, 0x4B, 0x03, 0x04})
                 || starts(data, new int[]{0x50, 0x4B, 0x05, 0x06})
                 || starts(data, new int[]{0x50, 0x4B, 0x07, 0x08})) return "ZIP_CONTAINER";
@@ -141,6 +167,12 @@ public final class SharedFileAnalyzer {
         if (prefix.startsWith("<!doctype html") || prefix.startsWith("<html")
                 || prefix.contains("<script")) return "HTML";
         return "UNKNOWN";
+    }
+
+    private static boolean isImageType(String type) {
+        return "PNG".equals(type) || "JPEG".equals(type) || "GIF".equals(type)
+                || "WEBP".equals(type) || "AVIF_IMAGE".equals(type)
+                || "HEIF_IMAGE".equals(type);
     }
 
     private static boolean starts(byte[] data, int[] signature) {
@@ -177,10 +209,10 @@ public final class SharedFileAnalyzer {
     }
 
     private static boolean isKnownExtension(String name) {
-        String[] extensions = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".zip",
+        String[] extensions = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".heif", ".pdf", ".zip",
                 ".rar", ".7z", ".apk", ".jar", ".exe", ".dll", ".doc", ".xls", ".ppt",
                 ".docx", ".xlsx", ".pptx", ".docm", ".xlsm", ".pptm", ".svg", ".html", ".htm", ".js", ".mjs",
-                ".hta", ".ps1", ".bat", ".cmd", ".vbs", ".sh", ".py"};
+                ".hta", ".ps1", ".bat", ".cmd", ".vbs", ".sh", ".py", ".mp4", ".mov", ".avi", ".mp3", ".wav", ".ogg", ".flac"};
         for (String extension : extensions) if (name.endsWith(extension)) return true;
         return false;
     }
@@ -190,6 +222,14 @@ public final class SharedFileAnalyzer {
         if (type.equals("JPEG")) return name.endsWith(".jpg") || name.endsWith(".jpeg");
         if (type.equals("GIF")) return name.endsWith(".gif");
         if (type.equals("WEBP")) return name.endsWith(".webp");
+        if (type.equals("AVIF_IMAGE")) return name.endsWith(".avif");
+        if (type.equals("HEIF_IMAGE")) return name.endsWith(".heic") || name.endsWith(".heif");
+        if (type.equals("ISO_MEDIA_CONTAINER")) return name.endsWith(".mp4") || name.endsWith(".mov");
+        if (type.equals("AVI_VIDEO")) return name.endsWith(".avi");
+        if (type.equals("WAV_AUDIO")) return name.endsWith(".wav");
+        if (type.equals("MP3_AUDIO")) return name.endsWith(".mp3");
+        if (type.equals("OGG_MEDIA")) return name.endsWith(".ogg");
+        if (type.equals("FLAC_AUDIO")) return name.endsWith(".flac");
         if (type.equals("PDF")) return name.endsWith(".pdf");
         if (type.equals("ZIP_CONTAINER")) return name.endsWith(".zip") || name.endsWith(".apk")
                 || name.endsWith(".jar") || name.endsWith(".docx") || name.endsWith(".xlsx")
