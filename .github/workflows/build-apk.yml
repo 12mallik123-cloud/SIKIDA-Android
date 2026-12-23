@@ -47,7 +47,7 @@ jobs:
           sha256sum "$APK" > app/build/outputs/apk/debug/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SIKIDA-0.5.0-debug
+          name: SIKIDA-0.6.0-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
