@@ -97,6 +97,7 @@ public final class MainActivity extends Activity {
     private Button clearHistoryButton;
     private Button scheduledProtectionButton;
     private Button ultraDefenseButton;
+    private TextView ultraDefenseStatusLabel;
     private Button sharedContentButton;
     private Button hashLookupButton;
     private Button inventoryPrivacyButton;
@@ -348,9 +349,18 @@ public final class MainActivity extends Activity {
         addSectionHeading("CONTROL CENTER", "Actions stay in your hands");
 
         LinearLayout ultraCard = card();
+        LinearLayout ultraHeading = new LinearLayout(this);
+        ultraHeading.setOrientation(LinearLayout.HORIZONTAL);
+        ultraHeading.setGravity(Gravity.CENTER_VERTICAL);
         TextView ultraTitle = text("ULTRA DEFENSE  /  DEVICE WATCH", 10, CYAN, true);
         ultraTitle.setLetterSpacing(0.08f);
-        ultraCard.addView(ultraTitle, bottom(7));
+        ultraHeading.addView(ultraTitle,
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        ultraDefenseStatusLabel = text("● MONITORING OFF", 9, MUTED, true);
+        ultraDefenseStatusLabel.setPadding(dp(9), dp(5), dp(9), dp(5));
+        ultraDefenseStatusLabel.setBackground(rounded(SURFACE_ALT, 18));
+        ultraHeading.addView(ultraDefenseStatusLabel);
+        ultraCard.addView(ultraHeading, bottom(9));
         TextView ultraDescription = text(
                 "When enabled, SIKIDA watches Bluetooth radio changes, profile connections, pairing requests and completed pairings. " +
                 "App install, update and removal reviews run only with separate app-inventory consent. " +
@@ -968,10 +978,18 @@ public final class MainActivity extends Activity {
     }
 
     private void updateUltraDefenseButton() {
-        if (ultraDefenseButton == null) return;
         boolean enabled = UltraDefensePreferences.isEnabled(this);
-        ultraDefenseButton.setText(enabled
-                ? "DISABLE ULTRA DEFENSE" : "ENABLE ULTRA DEFENSE");
+        if (ultraDefenseButton != null) {
+            ultraDefenseButton.setText(enabled
+                    ? "DISABLE ULTRA DEFENSE" : "ENABLE ULTRA DEFENSE");
+        }
+        if (ultraDefenseStatusLabel != null) {
+            ultraDefenseStatusLabel.setText(enabled
+                    ? "● EVENT WATCH ACTIVE" : "● MONITORING OFF");
+            ultraDefenseStatusLabel.setTextColor(enabled ? GREEN : MUTED);
+            ultraDefenseStatusLabel.setBackground(rounded(
+                    enabled ? Color.rgb(16, 51, 43) : SURFACE_ALT, 18));
+        }
     }
 
     private void toggleScheduledProtection() {
