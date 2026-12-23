@@ -578,7 +578,7 @@ public final class MainActivity extends Activity {
                     + "\\nMetered network: " + (metered ? "yes" : "no")
                     + "\\nVPN transport reported: " + (vpn ? "yes" : "no")
                     + "\\nThis is connection metadata only; SIKIDA does not read encrypted web traffic.";
-        } catch (SecurityException | RuntimeException unavailable) {
+        } catch (RuntimeException unavailable) {
             return "Android did not expose current network details. No network traffic was inspected.";
         }
     }
