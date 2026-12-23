@@ -352,7 +352,7 @@ public final class MainActivity extends Activity {
         ultraTitle.setLetterSpacing(0.08f);
         ultraCard.addView(ultraTitle, bottom(7));
         TextView ultraDescription = text(
-                "When enabled, SIKIDA watches Bluetooth radio changes, profile connections and pairing requests. " +
+                "When enabled, SIKIDA watches Bluetooth radio changes, profile connections, pairing requests and completed pairings. " +
                 "App install, update and removal reviews run only with separate app-inventory consent. " +
                 "Network status is shown while SIKIDA is open. Events stay on this phone; file transfers are not inspected.",
                 10, MUTED, false);
