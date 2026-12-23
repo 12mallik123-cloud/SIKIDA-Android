@@ -11,6 +11,7 @@ import com.sikida.security.intelligence.CirclHashLookupClient;
 import com.sikida.security.model.HashLookupResult;
 import com.sikida.security.data.ScanHistoryDatabase;
 import com.sikida.security.protection.ScheduledProtectionScheduler;
+import com.sikida.security.protection.UltraDefensePreferences;
 import com.sikida.security.privacy.AppInventoryConsent;
 import com.sikida.security.engine.InstalledAppCatalogScanner;
 import com.sikida.security.intelligence.OfflineSecurityAdvisor;
@@ -72,6 +73,8 @@ public final class MainActivity extends Activity {
     private static final int RED = Color.rgb(255, 105, 125);
     private static final int REQUEST_APK_FILE = 4201;
     private static final int REQUEST_DAILY_SCAN_NOTIFICATIONS = 4202;
+    private static final int REQUEST_ULTRA_DEFENSE_BLUETOOTH = 4203;
+    private static final int REQUEST_ULTRA_DEFENSE_NOTIFICATIONS = 4204;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
@@ -87,6 +90,7 @@ public final class MainActivity extends Activity {
     private Button historyButton;
     private Button clearHistoryButton;
     private Button scheduledProtectionButton;
+    private Button ultraDefenseButton;
     private Button hashLookupButton;
     private Button inventoryPrivacyButton;
     private Button appsButton;
@@ -112,11 +116,16 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         buildScreen();
-        if (!AppInventoryConsent.hasConsent(this)
-                && ScheduledProtectionScheduler.isEnabled(this)) {
-            ScheduledProtectionScheduler.disable(this);
-            updateScheduledProtectionButton();
+        if (!AppInventoryConsent.hasConsent(this)) {
+            if (ScheduledProtectionScheduler.isEnabled(this)) {
+                ScheduledProtectionScheduler.disable(this);
+                updateScheduledProtectionButton();
+            }
+            if (UltraDefensePreferences.isEnabled(this)) {
+                UltraDefensePreferences.disable(this);
+            }
         }
+        updateUltraDefenseButton();
         runScan();
     }
 
@@ -168,7 +177,7 @@ public final class MainActivity extends Activity {
         root.addView(results, bottom(22));
         buildControlCenter();
 
-        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  VERSION 0.5.0", 9, MUTED, true);
+        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  VERSION 0.6.0", 9, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setLetterSpacing(0.08f);
         footer.setPadding(0, dp(10), 0, dp(4));
@@ -321,6 +330,24 @@ public final class MainActivity extends Activity {
 
     private void buildControlCenter() {
         addSectionHeading("CONTROL CENTER", "Actions stay in your hands");
+
+        LinearLayout ultraCard = card();
+        TextView ultraTitle = text("ULTRA DEFENSE  /  DEVICE WATCH", 10, CYAN, true);
+        ultraTitle.setLetterSpacing(0.08f);
+        ultraCard.addView(ultraTitle, bottom(7));
+        TextView ultraDescription = text(
+                "When enabled, SIKIDA records Android app-install and Bluetooth radio events. " +
+                "Live network status is shown while SIKIDA is open. Event summaries stay on this phone. " +
+                "This mode does not block installations or inspect Bluetooth transfers.",
+                10, MUTED, false);
+        ultraDescription.setLineSpacing(dp(3), 1f);
+        ultraCard.addView(ultraDescription, bottom(11));
+        ultraDefenseButton = primaryButton("ENABLE ULTRA DEFENSE");
+        setButtonIcon(ultraDefenseButton, com.sikida.security.R.drawable.sikida_ic_shield);
+        ultraDefenseButton.setOnClickListener(v -> toggleUltraDefense());
+        ultraCard.addView(ultraDefenseButton, new LinearLayout.LayoutParams(-1, dp(47)));
+        root.addView(ultraCard, bottom(14));
+        updateUltraDefenseButton();
 
         inventoryPrivacyButton = iconButton(
                 com.sikida.security.R.drawable.sikida_ic_shield,
@@ -492,29 +519,68 @@ public final class MainActivity extends Activity {
 
     private void updateConnectivityStatus() {
         if (connectionStatus == null) return;
-        boolean online = false;
+        NetworkCapabilities caps = null;
         try {
             if (connectivityManager == null) {
                 connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
             }
-            if (connectivityManager != null && Build.VERSION.SDK_INT >= 23) {
+            if (connectivityManager != null) {
                 Network active = connectivityManager.getActiveNetwork();
-                NetworkCapabilities caps = active == null
-                        ? null : connectivityManager.getNetworkCapabilities(active);
-                online = caps != null
-                        && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                        && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                caps = active == null ? null : connectivityManager.getNetworkCapabilities(active);
             }
         } catch (SecurityException ignored) {
-            online = false;
+            caps = null;
         }
-        connectionStatus.setText(online ? "● ONLINE" : "● OFFLINE");
+        boolean online = caps != null
+                && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        boolean captivePortal = caps != null
+                && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
+        String transport = getNetworkTransportLabel(caps);
+        String state = caps == null ? "OFFLINE"
+                : captivePortal ? "SIGN IN" : online ? "ONLINE" : "LIMITED";
+        connectionStatus.setText("● " + transport + "  " + state);
         connectionStatus.setTextColor(online ? CYAN : AMBER);
         connectionStatus.setBackground(rounded(
                 online ? Color.rgb(13, 43, 54) : Color.rgb(53, 38, 23), 18));
-        connectionStatus.setContentDescription(online
-                ? "Internet connected. Local security tools remain available."
-                : "Offline mode. Local security tools remain available.");
+        connectionStatus.setContentDescription(currentNetworkSummary());
+    }
+
+    private String getNetworkTransportLabel(NetworkCapabilities caps) {
+        if (caps == null) return "NO NETWORK";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return "VPN";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "WI-FI";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return "MOBILE";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return "ETHERNET";
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)) return "BT";
+        return "NETWORK";
+    }
+
+    private String currentNetworkSummary() {
+        try {
+            if (connectivityManager == null) {
+                connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            }
+            Network active = connectivityManager == null
+                    ? null : connectivityManager.getActiveNetwork();
+            NetworkCapabilities caps = active == null || connectivityManager == null
+                    ? null : connectivityManager.getNetworkCapabilities(active);
+            if (caps == null) {
+                return "No active default network is currently available. Local APK and app checks remain usable.";
+            }
+            boolean validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            boolean portal = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
+            boolean metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+            boolean vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+            return "Transport: " + getNetworkTransportLabel(caps)
+                    + "\\nInternet validated by Android: " + (validated ? "yes" : "no")
+                    + "\\nCaptive portal detected: " + (portal ? "yes" : "no")
+                    + "\\nMetered network: " + (metered ? "yes" : "no")
+                    + "\\nVPN transport reported: " + (vpn ? "yes" : "no")
+                    + "\\nThis is connection metadata only; SIKIDA does not read encrypted web traffic.";
+        } catch (SecurityException | RuntimeException unavailable) {
+            return "Android did not expose current network details. No network traffic was inspected.";
+        }
     }
 
     private Button iconButton(int iconRes, String label) {
@@ -547,7 +613,9 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("REVOKE", (dialog, which) -> {
                         AppInventoryConsent.revoke(this);
                         ScheduledProtectionScheduler.disable(this);
+                        UltraDefensePreferences.disable(this);
                         updateScheduledProtectionButton();
+                        updateUltraDefenseButton();
                         inventoryPrivacyButton.setText("REVIEW APP INVENTORY PRIVACY");
                         scanStatus.setText("APP INVENTORY CONSENT REVOKED");
                         scanStatus.setTextColor(AMBER);
@@ -575,6 +643,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("ALLOW LOCAL REVIEW", (dialog, which) -> {
                     AppInventoryConsent.grant(this);
                     inventoryPrivacyButton.setText("REVOKE APP INVENTORY CONSENT");
+                    updateUltraDefenseButton();
                     runScan();
                 })
                 .show();
@@ -610,6 +679,7 @@ public final class MainActivity extends Activity {
                         "INFO", BLUE);
                 checkScreenLock();
                 checkPatchLevel();
+                addFinding("NETWORK CONNECTION", currentNetworkSummary(), "INFO", BLUE);
             } catch (Exception error) {
                 addFinding("PARTIAL DEVICE CHECK",
                         "Android limited access to one or more device protection settings.",
@@ -807,6 +877,85 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void toggleUltraDefense() {
+        if (UltraDefensePreferences.isEnabled(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Disable Ultra Defense?")
+                    .setMessage("SIKIDA will stop recording app-install and Bluetooth state events. Existing local history will remain.")
+                    .setNegativeButton("KEEP ENABLED", null)
+                    .setPositiveButton("DISABLE", (dialog, which) -> {
+                        UltraDefensePreferences.disable(this);
+                        updateUltraDefenseButton();
+                        scanStatus.setText("ULTRA DEFENSE DISABLED");
+                        scanStatus.setTextColor(MUTED);
+                        scanDetail.setText("Device event monitoring is off. Network status is still shown while SIKIDA is open.");
+                    })
+                    .show();
+            return;
+        }
+        if (!AppInventoryConsent.hasConsent(this)) {
+            showInventoryConsentDialog();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Enable Ultra Defense?")
+                .setMessage("With your approval, SIKIDA records Android package-install events and reviews selected permissions requested by new or updated apps. It also watches Bluetooth radio on/off events and can show alerts. Network type, internet validation, captive-portal and metered status are monitored while SIKIDA is open. Event summaries stay on this phone. This does not block installations, scan Bluetooth file contents, inspect messages, or read other apps’ private data. Bluetooth and notification permissions are requested separately when needed.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CONTINUE", (dialog, which) -> requestBluetoothPermissionForUltraDefense())
+                .show();
+    }
+
+    private void requestBluetoothPermissionForUltraDefense() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},
+                    REQUEST_ULTRA_DEFENSE_BLUETOOTH);
+            return;
+        }
+        requestNotificationsAndEnableUltraDefense();
+    }
+
+    private void requestNotificationsAndEnableUltraDefense() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_ULTRA_DEFENSE_NOTIFICATIONS);
+            return;
+        }
+        enableUltraDefense();
+    }
+
+    private void enableUltraDefense() {
+        UltraDefensePreferences.enable(this);
+        updateUltraDefenseButton();
+        boolean bluetoothAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean notificationsAllowed = Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        scanStatus.setText("ULTRA DEFENSE ACTIVE");
+        scanStatus.setTextColor(GREEN);
+        String detail = "App-install permission reviews are recorded locally. ";
+        detail += bluetoothAllowed ? "Bluetooth state alerts are enabled. " :
+                "Bluetooth monitoring may be limited because Nearby devices permission was not granted. ";
+        detail += notificationsAllowed ? "Notifications are allowed." :
+                "Event history is still stored, but Android notifications are off.";
+        scanDetail.setText(detail);
+    }
+
+    private void updateUltraDefenseButton() {
+        if (ultraDefenseButton == null) return;
+        boolean enabled = UltraDefensePreferences.isEnabled(this)
+                && AppInventoryConsent.hasConsent(this);
+        ultraDefenseButton.setText(enabled
+                ? "DISABLE ULTRA DEFENSE" : "ENABLE ULTRA DEFENSE");
+    }
+
     private void toggleScheduledProtection() {
         if (!ScheduledProtectionScheduler.isEnabled(this)
                 && !AppInventoryConsent.hasConsent(this)) {
@@ -856,11 +1005,19 @@ public final class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQUEST_DAILY_SCAN_NOTIFICATIONS) return;
-
-        boolean notificationsGranted = grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        enableDailyScans(notificationsGranted);
+        if (requestCode == REQUEST_DAILY_SCAN_NOTIFICATIONS) {
+            boolean notificationsGranted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            enableDailyScans(notificationsGranted);
+            return;
+        }
+        if (requestCode == REQUEST_ULTRA_DEFENSE_BLUETOOTH) {
+            requestNotificationsAndEnableUltraDefense();
+            return;
+        }
+        if (requestCode == REQUEST_ULTRA_DEFENSE_NOTIFICATIONS) {
+            enableUltraDefense();
+        }
     }
 
     private void enableDailyScans(boolean notificationsGranted) {
