@@ -1235,10 +1235,10 @@ public final class MainActivity extends Activity {
 
         new AlertDialog.Builder(this)
                 .setTitle("Check file hash online?")
-                .setMessage("SIKIDA will send only the APK's SHA-256 hash to CIRCL hashlookup over HTTPS. "
-                        + "The APK file itself is not uploaded. CIRCL receives the hash query and normal "
+                .setMessage("SIKIDA will send only the file's SHA-256 hash to CIRCL hashlookup over HTTPS. "
+                        + "The file itself is not uploaded. CIRCL receives the hash query and normal "
                         + "connection metadata such as your IP address. Its database lists known files; "
-                        + "a match does not prove the APK is safe, and no match does not prove it is malicious. "
+                        + "a match does not prove the file is safe, and no match does not prove it is malicious. "
                         + "Source: CIRCL hashlookup (CC-BY).")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("SEND HASH ONLY", (dialog, which) -> performOnlineHashLookup())
