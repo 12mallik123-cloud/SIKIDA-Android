@@ -28,7 +28,7 @@ The SIKIDA advisor uses explainable, deterministic rules against locally collect
 
 ## Optional online lookup
 
-Only after separate user confirmation, SIKIDA sends the selected APK SHA-256 digest over HTTPS to CIRCL hashlookup at hashlookup.circl.lu. APK bytes, app icons, and installed-app inventory are not sent. CIRCL and network infrastructure may receive the query and ordinary connection metadata such as IP address. CIRCL records are known-file context, not malware verdicts.
+Only after separate user confirmation, SIKIDA sends the SHA-256 digest of the last reviewed APK or shared file over HTTPS to CIRCL hashlookup at hashlookup.circl.lu. APK bytes, app icons, and installed-app inventory are not sent. CIRCL and network infrastructure may receive the query and ordinary connection metadata such as IP address. CIRCL records are known-file context, not malware verdicts.
 
 ## Background scans
 
