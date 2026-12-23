@@ -27,6 +27,7 @@ import android.app.KeyguardManager;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -106,6 +107,7 @@ public final class MainActivity extends Activity {
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback connectivityCallback;
     private boolean appCatalogLoading;
+    private com.sikida.security.protection.DeviceSecurityEventReceiver packageEventReceiver;
     private boolean secureScreenLockDetected;
     private String patchRecommendation = "Check for Android security updates in device settings.";
     private String lastAnalyzedFileSha256;
@@ -140,12 +142,46 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         registerConnectivityMonitor();
+        registerPackageEventReceiver();
     }
 
     @Override
     protected void onStop() {
         unregisterConnectivityMonitor();
+        unregisterPackageEventReceiver();
         super.onStop();
+    }
+
+    private void registerPackageEventReceiver() {
+        if (packageEventReceiver != null
+                || !UltraDefensePreferences.isEnabled(this)
+                || !AppInventoryConsent.hasConsent(this)) return;
+
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        filter.addDataScheme("package");
+        packageEventReceiver = new com.sikida.security.protection.DeviceSecurityEventReceiver();
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(packageEventReceiver, filter, RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(packageEventReceiver, filter);
+            }
+        } catch (RuntimeException error) {
+            packageEventReceiver = null;
+        }
+    }
+
+    private void unregisterPackageEventReceiver() {
+        if (packageEventReceiver == null) return;
+        try {
+            unregisterReceiver(packageEventReceiver);
+        } catch (IllegalArgumentException ignored) {
+            // Already unregistered by lifecycle transition.
+        } finally {
+            packageEventReceiver = null;
+        }
     }
 
     @Override
@@ -362,8 +398,7 @@ public final class MainActivity extends Activity {
         ultraHeading.addView(ultraDefenseStatusLabel);
         ultraCard.addView(ultraHeading, bottom(9));
         TextView ultraDescription = text(
-                "When enabled, SIKIDA watches Bluetooth radio changes, profile connections, pairing requests and completed pairings. " +
-                "App install, update and removal reviews run only with separate app-inventory consent. " +
+                "When enabled, SIKIDA records Bluetooth events Android exposes. App install, update and removal reviews run only while SIKIDA is open and app-inventory consent is active. " +
                 "Network status is shown while SIKIDA is open. Events stay on this phone; file transfers are not inspected.",
                 10, MUTED, false);
         ultraDescription.setLineSpacing(dp(3), 1f);
@@ -640,6 +675,7 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("KEEP ENABLED", null)
                     .setPositiveButton("REVOKE", (dialog, which) -> {
                         AppInventoryConsent.revoke(this);
+                        unregisterPackageEventReceiver();
                         ScheduledProtectionScheduler.disable(this);
                         updateScheduledProtectionButton();
                         updateUltraDefenseButton();
@@ -670,6 +706,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("ALLOW LOCAL REVIEW", (dialog, which) -> {
                     AppInventoryConsent.grant(this);
                     inventoryPrivacyButton.setText("REVOKE APP INVENTORY CONSENT");
+                    registerPackageEventReceiver();
                     updateUltraDefenseButton();
                     runScan();
                 })
@@ -916,6 +953,7 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("KEEP ENABLED", null)
                     .setPositiveButton("DISABLE", (dialog, which) -> {
                         UltraDefensePreferences.disable(this);
+                        unregisterPackageEventReceiver();
                         updateUltraDefenseButton();
                         scanStatus.setText("ULTRA DEFENSE DISABLED");
                         scanStatus.setTextColor(MUTED);
@@ -958,6 +996,7 @@ public final class MainActivity extends Activity {
 
     private void enableUltraDefense() {
         UltraDefensePreferences.enable(this);
+        registerPackageEventReceiver();
         updateUltraDefenseButton();
         boolean bluetoothAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 || checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
