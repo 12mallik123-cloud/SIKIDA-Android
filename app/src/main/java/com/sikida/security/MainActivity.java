@@ -337,7 +337,7 @@ public final class MainActivity extends Activity {
         ultraCard.addView(ultraTitle, bottom(7));
         TextView ultraDescription = text(
                 "When enabled, SIKIDA records app install, update and removal events, Bluetooth radio changes " +
-                "and Bluetooth profile connections. Live network status is shown while SIKIDA is open. " +
+                "Bluetooth profile connections and pairing requests. Live network status is shown while SIKIDA is open. " +
                 "Event summaries stay on this phone. This mode does not block installations or inspect Bluetooth transfers.",
                 10, MUTED, false);
         ultraDescription.setLineSpacing(dp(3), 1f);
@@ -899,7 +899,7 @@ public final class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Enable Ultra Defense?")
-                .setMessage("With your approval, SIKIDA records app install, update and removal events and reviews selected permissions requested by new or updated apps. It watches Bluetooth radio state and Bluetooth profile connections and can show alerts. Network type, internet validation, captive-portal and metered status are monitored while SIKIDA is open. Event summaries stay on this phone. This does not block installations, identify the contents of Bluetooth transfers, inspect messages, or read other apps’ private data. Bluetooth and notification permissions are requested separately when needed.")
+                .setMessage("With your approval, SIKIDA records app install, update and removal events and reviews selected permissions requested by new or updated apps. It watches Bluetooth radio state, profile connections and incoming pairing requests and can show alerts. Network type, internet validation, captive-portal and metered status are monitored while SIKIDA is open. Event summaries stay on this phone. This does not block installations, identify the contents of Bluetooth transfers, inspect messages, or read other apps’ private data. Bluetooth and notification permissions are requested separately when needed.")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("CONTINUE", (dialog, which) -> requestBluetoothPermissionForUltraDefense())
                 .show();
