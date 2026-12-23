@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
     private boolean appCatalogLoading;
     private boolean secureScreenLockDetected;
     private String patchRecommendation = "Check for Android security updates in device settings.";
-    private String lastAnalyzedApkSha256;
+    private String lastAnalyzedFileSha256;
     private Intent pendingSharedIntent;
     private boolean scanInProgress;
     private boolean apkAnalysisInProgress;
@@ -404,7 +404,7 @@ public final class MainActivity extends Activity {
         root.addView(apkButton, bottom(8));
 
         hashLookupButton = iconButton(com.sikida.security.R.drawable.sikida_ic_cloud,
-                "CHECK LAST APK HASH ONLINE");
+                "CHECK LAST FILE HASH ONLINE");
         hashLookupButton.setEnabled(false);
         hashLookupButton.setAlpha(0.45f);
         hashLookupButton.setOnClickListener(v -> confirmOnlineHashLookup());
@@ -1229,12 +1229,12 @@ public final class MainActivity extends Activity {
 
     private void confirmOnlineHashLookup() {
         if (onlineLookupInProgress || scanInProgress || apkAnalysisInProgress
-                || historyLoading || appCatalogLoading || lastAnalyzedApkSha256 == null) {
+                || historyLoading || appCatalogLoading || lastAnalyzedFileSha256 == null) {
             return;
         }
 
         new AlertDialog.Builder(this)
-                .setTitle("Check APK hash online?")
+                .setTitle("Check file hash online?")
                 .setMessage("SIKIDA will send only the APK's SHA-256 hash to CIRCL hashlookup over HTTPS. "
                         + "The APK file itself is not uploaded. CIRCL receives the hash query and normal "
                         + "connection metadata such as your IP address. Its database lists known files; "
@@ -1247,11 +1247,11 @@ public final class MainActivity extends Activity {
 
     private void performOnlineHashLookup() {
         if (onlineLookupInProgress || scanInProgress || apkAnalysisInProgress
-                || historyLoading || appCatalogLoading || lastAnalyzedApkSha256 == null) {
+                || historyLoading || appCatalogLoading || lastAnalyzedFileSha256 == null) {
             return;
         }
 
-        final String hashToQuery = lastAnalyzedApkSha256;
+        final String hashToQuery = lastAnalyzedFileSha256;
         onlineLookupInProgress = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
@@ -1262,7 +1262,7 @@ public final class MainActivity extends Activity {
         hashLookupButton.setText("CHECKING HASHLOOKUP...");
         scanStatus.setText("ONLINE HASH CONTEXT");
         scanStatus.setTextColor(CYAN);
-        scanDetail.setText("Sending only the selected APK's SHA-256 hash to CIRCL after your approval.");
+        scanDetail.setText("Sending only the selected file's SHA-256 hash to CIRCL after your approval.");
 
         scanExecutor.execute(() -> {
             HashLookupResult lookupResult =
@@ -1323,9 +1323,9 @@ public final class MainActivity extends Activity {
         scanDetail.setText("Only the SHA-256 hash was queried. No APK bytes were uploaded.");
         scanButton.setEnabled(true);
         apkButton.setEnabled(true);
-        hashLookupButton.setText("CHECK LAST APK HASH ONLINE");
-        hashLookupButton.setEnabled(lastAnalyzedApkSha256 != null);
-        hashLookupButton.setAlpha(lastAnalyzedApkSha256 == null ? 0.45f : 1f);
+        hashLookupButton.setText("CHECK LAST FILE HASH ONLINE");
+        hashLookupButton.setEnabled(lastAnalyzedFileSha256 != null);
+        hashLookupButton.setAlpha(lastAnalyzedFileSha256 == null ? 0.45f : 1f);
         historyButton.setEnabled(true);
         clearHistoryButton.setEnabled(true);
         scheduledProtectionButton.setEnabled(true);
@@ -1473,8 +1473,8 @@ public final class MainActivity extends Activity {
         apkButton.setAlpha(1f);
         if (appsButton != null) appsButton.setEnabled(AppInventoryConsent.hasConsent(this));
         if (sharedContentButton != null) sharedContentButton.setEnabled(true);
-        hashLookupButton.setEnabled(lastAnalyzedApkSha256 != null);
-        hashLookupButton.setAlpha(lastAnalyzedApkSha256 == null ? 0.45f : 1f);
+        hashLookupButton.setEnabled(lastAnalyzedFileSha256 != null);
+        hashLookupButton.setAlpha(lastAnalyzedFileSha256 == null ? 0.45f : 1f);
         scheduledProtectionButton.setEnabled(true);
         historyButton.setEnabled(true);
         clearHistoryButton.setEnabled(true);
@@ -1568,6 +1568,9 @@ public final class MainActivity extends Activity {
                             "SIKIDA did not launch or install the shared file.", "INFO", BLUE);
                     finishSharedContentScan(false);
                 } else {
+                    lastAnalyzedFileSha256 = finalReport.getSha256();
+                    hashLookupButton.setEnabled(true);
+                    hashLookupButton.setAlpha(1f);
                     renderSharedFileReport(finalReport);
                     finishSharedContentScan(true);
                 }
@@ -1632,7 +1635,7 @@ public final class MainActivity extends Activity {
         if (apkAnalysisInProgress || scanInProgress || historyLoading || onlineLookupInProgress) return;
 
         apkAnalysisInProgress = true;
-        lastAnalyzedApkSha256 = null;
+        lastAnalyzedFileSha256 = null;
         hashLookupButton.setEnabled(false);
         hashLookupButton.setAlpha(0.45f);
         scanButton.setEnabled(false);
@@ -1700,7 +1703,7 @@ public final class MainActivity extends Activity {
         addFinding("APK SHA-256",
                 report.getSha256(),
                 "INFO", CYAN);
-        lastAnalyzedApkSha256 = report.getSha256();
+        lastAnalyzedFileSha256 = report.getSha256();
         hashLookupButton.setEnabled(true);
         hashLookupButton.setAlpha(1f);
 
