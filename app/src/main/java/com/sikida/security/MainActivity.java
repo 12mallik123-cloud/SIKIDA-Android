@@ -1340,6 +1340,258 @@ public final class MainActivity extends Activity {
         scheduledProtectionButton.setEnabled(true);
     }
 
+    private void openSharedContentOptions() {
+        if (scanInProgress || apkAnalysisInProgress || historyLoading
+                || onlineLookupInProgress || appCatalogLoading) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Scan shared content")
+                .setItems(new String[]{"CHECK A LINK", "CHOOSE A FILE"}, (dialog, which) -> {
+                    if (which == 0) showSharedLinkDialog();
+                    else openSharedFilePicker();
+                })
+                .setNegativeButton("CLOSE", null)
+                .show();
+    }
+
+    private void showSharedLinkDialog() {
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setTextColor(TEXT);
+        input.setHintTextColor(MUTED);
+        input.setHint("Paste a web address (https://...)");
+        input.setSingleLine(false);
+        input.setMinLines(2);
+        input.setPadding(dp(13), dp(10), dp(13), dp(10));
+        input.setBackground(rounded(SURFACE, 12));
+        new AlertDialog.Builder(this)
+                .setTitle("Check a link")
+                .setMessage("SIKIDA checks the URL structure locally. It will not open the page or contact the website.")
+                .setView(input)
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CHECK LINK", (dialog, which) ->
+                        analyzeSharedLink(input.getText() == null ? "" : input.getText().toString()))
+                .show();
+    }
+
+    private void openSharedFilePicker() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        try {
+            startActivityForResult(picker, REQUEST_SHARED_FILE);
+        } catch (RuntimeException unavailable) {
+            new AlertDialog.Builder(this)
+                    .setMessage("Android could not open a file picker on this device.")
+                    .setPositiveButton("OK", null)
+                    .show();
+        }
+    }
+
+    private boolean isSupportedShareIntent(Intent intent) {
+        return intent != null && Intent.ACTION_SEND.equals(intent.getAction());
+    }
+
+    @SuppressWarnings("deprecation")
+    private void processPendingSharedIntent() {
+        if (pendingSharedIntent == null || scanInProgress || apkAnalysisInProgress
+                || historyLoading || onlineLookupInProgress || appCatalogLoading) return;
+
+        Intent shared = pendingSharedIntent;
+        pendingSharedIntent = null;
+
+        Uri streamUri = null;
+        try {
+            streamUri = shared.getParcelableExtra(Intent.EXTRA_STREAM);
+        } catch (RuntimeException ignored) {
+            // ClipData is used as a fallback for providers that share through it.
+        }
+        if (streamUri == null && shared.getClipData() != null
+                && shared.getClipData().getItemCount() > 0) {
+            streamUri = shared.getClipData().getItemAt(0).getUri();
+        }
+
+        if (streamUri != null) {
+            String displayName = querySharedDisplayName(streamUri);
+            String mime = shared.getType();
+            if ((mime != null && mime.equalsIgnoreCase(
+                    "application/vnd.android.package-archive"))
+                    || displayName.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+                analyzeSelectedApk(streamUri);
+            } else {
+                analyzeSharedUri(streamUri);
+            }
+            return;
+        }
+
+        CharSequence text = shared.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (text != null) {
+            analyzeSharedLink(text.toString());
+        } else {
+            analyzeSharedLink("");
+        }
+    }
+
+    private String querySharedDisplayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) {
+                    String value = cursor.getString(index);
+                    if (value != null && !value.trim().isEmpty()) return value;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Provider display names are optional and never trusted as file signatures.
+        }
+        String lastSegment = uri.getLastPathSegment();
+        return lastSegment == null ? "Shared file" : lastSegment;
+    }
+
+    private void beginSharedContentScan(String detail) {
+        scanInProgress = true;
+        reviewFlags = 0;
+        scanButton.setEnabled(false);
+        apkButton.setEnabled(false);
+        if (appsButton != null) appsButton.setEnabled(false);
+        if (sharedContentButton != null) sharedContentButton.setEnabled(false);
+        historyButton.setEnabled(false);
+        clearHistoryButton.setEnabled(false);
+        scanButton.setText("CHECKING SHARED CONTENT...");
+        scanStatus.setText("SHARED CONTENT • LOCAL REVIEW");
+        scanStatus.setTextColor(CYAN);
+        scanDetail.setText(detail);
+        signalsValue.setText("…");
+        appsValue.setText("—");
+        reviewValue.setText("…");
+        results.removeAllViews();
+    }
+
+    private void finishSharedContentScan(boolean successful) {
+        signalsValue.setText(String.valueOf(results.getChildCount()));
+        reviewValue.setText(String.valueOf(reviewFlags));
+        scanStatus.setText(successful ? "SHARED CONTENT REVIEW COMPLETE" : "SHARED CONTENT REVIEW INCOMPLETE");
+        scanStatus.setTextColor(successful ? GREEN : AMBER);
+        scanButton.setText("RUN SECURITY SCAN");
+        scanButton.setEnabled(true);
+        scanButton.setAlpha(1f);
+        apkButton.setText("ANALYZE APK FILE");
+        apkButton.setEnabled(true);
+        apkButton.setAlpha(1f);
+        if (appsButton != null) appsButton.setEnabled(AppInventoryConsent.hasConsent(this));
+        if (sharedContentButton != null) sharedContentButton.setEnabled(true);
+        historyButton.setEnabled(true);
+        clearHistoryButton.setEnabled(true);
+        scanInProgress = false;
+        processPendingSharedIntent();
+    }
+
+    private void analyzeSharedLink(String rawText) {
+        if (scanInProgress || apkAnalysisInProgress || historyLoading
+                || onlineLookupInProgress || appCatalogLoading) return;
+        beginSharedContentScan("Checking the link format and visible URL signals locally. The link will not be opened.");
+        SharedLinkAnalyzer.Report report = new SharedLinkAnalyzer().analyze(rawText);
+        int color = report.getReviewScore() >= 60 ? RED
+                : report.getReviewScore() > 0 ? AMBER : GREEN;
+        StringBuilder details = new StringBuilder();
+        if (!report.getHost().isEmpty()) details.append("Host: ").append(report.getHost()).append("\n");
+        details.append("Review priority: ").append(report.getReviewLevel())
+                .append(" (").append(report.getReviewScore()).append("/100)");
+        addFinding("SHARED LINK", report.getUrl().isEmpty()
+                ? "No valid web address was extracted from the shared text." : report.getUrl(),
+                report.getReviewScore() > 0 ? "REVIEW" : "INFO", color);
+        for (String signal : report.getSignals()) {
+            addFinding("LINK REVIEW SIGNAL", signal,
+                    report.getReviewScore() > 0 ? "REVIEW" : "INFO", color);
+        }
+        addFinding("LINK ANALYSIS LIMITS",
+                details + "\n" + report.getLimitation(),
+                "INFO", MUTED);
+
+        scanExecutor.execute(() -> {
+            try (ScanHistoryDatabase database = new ScanHistoryDatabase(getApplicationContext())) {
+                database.record("LINK", report.getHost().isEmpty()
+                                ? "Shared link" : report.getHost(),
+                        details + "\n" + report.getLimitation(),
+                        report.getReviewScore(), report.getReviewLevel(), null);
+            } catch (RuntimeException ignored) {
+                // Scan history is optional; it must not change the URL assessment.
+            }
+            handler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                finishSharedContentScan(true);
+            });
+        });
+    }
+
+    private void analyzeSharedUri(Uri uri) {
+        if (uri == null || scanInProgress || apkAnalysisInProgress || historyLoading
+                || onlineLookupInProgress || appCatalogLoading) return;
+
+        String displayName = querySharedDisplayName(uri);
+        String mimeType = getContentResolver().getType(uri);
+        beginSharedContentScan("Reading the shared file as a stream. SIKIDA will not execute it, extract archives, or upload it.");
+
+        scanExecutor.execute(() -> {
+            SharedFileAnalyzer.Report report = null;
+            String failure = null;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                report = new SharedFileAnalyzer().analyze(input, displayName, mimeType);
+            } catch (Exception error) {
+                failure = error.getMessage() == null
+                        ? "Android could not read the shared file." : error.getMessage();
+            }
+
+            SharedFileAnalyzer.Report finalReport = report;
+            String finalFailure = failure;
+            if (finalReport != null) {
+                String summary = "Detected type: " + finalReport.getDetectedType()
+                        + "; size: " + formatBytes(finalReport.getSizeBytes())
+                        + "; signals: " + finalReport.getSignals().size();
+                try (ScanHistoryDatabase database =
+                             new ScanHistoryDatabase(getApplicationContext())) {
+                    database.record("SHARED FILE", finalReport.getDisplayName(),
+                            summary, finalReport.getReviewScore(),
+                            finalReport.getReviewLevel(), finalReport.getSha256());
+                } catch (RuntimeException ignored) {
+                    // File analysis remains valid when optional history cannot be saved.
+                }
+            }
+
+            handler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (finalFailure != null) {
+                    addFinding("FILE REVIEW FAILED", finalFailure, "UNKNOWN", AMBER);
+                    addFinding("FILE NOT EXECUTED",
+                            "SIKIDA did not launch or install the shared file.", "INFO", BLUE);
+                    finishSharedContentScan(false);
+                } else {
+                    renderSharedFileReport(finalReport);
+                    finishSharedContentScan(true);
+                }
+            });
+        });
+    }
+
+    private void renderSharedFileReport(SharedFileAnalyzer.Report report) {
+        int color = report.getReviewScore() >= 70 ? RED
+                : report.getReviewScore() >= 20 ? AMBER : GREEN;
+        addFinding("SHARED FILE",
+                report.getDisplayName() + "\nDetected type: " + report.getDetectedType()
+                        + "\nMIME reported by Android: " + report.getDeclaredMimeType()
+                        + "\nSize: " + formatBytes(report.getSizeBytes())
+                        + "\nReview priority: " + report.getReviewLevel()
+                        + " (" + report.getReviewScore() + "/100)",
+                report.getReviewScore() >= 70 ? "HIGH"
+                        : report.getReviewScore() > 0 ? "REVIEW" : "INFO", color);
+        addFinding("FILE SHA-256", report.getSha256(), "INFO", CYAN);
+        for (String signal : report.getSignals()) {
+            addFinding("FILE REVIEW SIGNAL", signal,
+                    report.getReviewScore() >= 70 ? "HIGH"
+                            : report.getReviewScore() > 0 ? "REVIEW" : "INFO", color);
+        }
+        addFinding("FILE ANALYSIS LIMITS", report.getLimitation(), "INFO", MUTED);
+    }
+
     private void openApkPicker() {
         if (apkAnalysisInProgress || scanInProgress || historyLoading
                 || onlineLookupInProgress || appCatalogLoading) return;
