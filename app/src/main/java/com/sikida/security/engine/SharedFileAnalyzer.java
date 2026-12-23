@@ -97,13 +97,18 @@ public final class SharedFileAnalyzer {
 
         int score = 0;
         for (String signal : signals) {
-            if (signal.startsWith("Executable")) score = Math.max(score, 75);
-            else if (signal.contains("JavaScript") || signal.contains("JavaScript")
-                    || signal.contains("script") || signal.contains("launch-action")
-                    || signal.contains("open-action") || signal.contains("embedded-file")) {
+            String normalizedSignal = signal.toLowerCase(Locale.ROOT);
+            if (normalizedSignal.startsWith("executable")) score = Math.max(score, 75);
+            else if (normalizedSignal.contains("javascript") || normalizedSignal.contains("script")
+                    || normalizedSignal.contains("launch-action")
+                    || normalizedSignal.contains("open-action")
+                    || normalizedSignal.contains("embedded-file")
+                    || normalizedSignal.contains("event-handler")) {
                 score = Math.max(score, 45);
-            } else if (signal.contains("extension") || signal.contains("Archive")
-                    || signal.contains("Macro") || signal.contains("type could")) {
+            } else if (normalizedSignal.contains("extension")
+                    || normalizedSignal.contains("archive")
+                    || normalizedSignal.contains("macro")
+                    || normalizedSignal.contains("type could")) {
                 score = Math.max(score, 20);
             }
         }
