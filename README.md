@@ -2,9 +2,9 @@
 
 SIKIDA is a local-first Android security review utility. It inspects selected device protections, optionally reviews visible installed-app permission signals, and statically inspects APK files without installing or executing them.
 
-## Current version 0.5.0
+## Current version 0.6.0
 
-- versionCode: 7
+- versionCode: 8
 - Minimum Android: API 26
 - Target Android: API 36
 - Compile SDK: API 37
@@ -24,16 +24,19 @@ SIKIDA is a local-first Android security review utility. It inspects selected de
 - Optional CIRCL known-file hash lookup after a separate confirmation; only SHA-256 is sent, never APK bytes.
 - Local scan history with bounded retention.
 - Optional Android WorkManager daily review; Android may delay the run.
+- User-enabled Ultra Defense event watch: records Android-reported app install, update and removal events; Bluetooth radio state, profile connection and pairing-request events; local review history and optional notifications.
+- Network telemetry for transport type, Android-validated connectivity, captive portal, metered state and VPN transport while the SIKIDA screen is active.
+- Share-to-SIKIDA intake for a single shared file or link. APK files use the APK analyzer; other files receive bounded SHA-256 and file-signature checks (up to 128 MB); links receive an offline URL-shape review.
 
 ## Online and offline behavior
 
-The dashboard shows whether Android reports a validated internet connection. Local device checks, app inventory, APK analysis, history, and the offline expert advisor work without internet. Only the optional CIRCL hash lookup requires internet.
+The dashboard shows the current transport and whether Android reports a validated internet connection while SIKIDA is open. Device checks, app permission review, APK analysis, shared-file checks, shared-link URL-shape checks, history, and the offline expert advisor work without internet. Only the optional CIRCL hash lookup requires internet.
 
 The scheduled feature is periodic background work, not continuous real-time monitoring. Android battery management, Doze, force-stop behavior, manufacturer policies, reboot state, and system scheduling can delay or stop background work. SIKIDA does not claim guaranteed 24/7 execution or real-time antivirus protection.
 
 ## Limitations
 
-SIKIDA is not a full antivirus engine and does not provide a malware verdict. It does not execute APKs, perform dynamic behavior analysis, inspect other apps' private data, intercept traffic, or repair system vulnerabilities. Android may limit which installed apps are visible. A valid APK signature proves integrity under a signing key, not publisher identity or benign behavior. Permission and DEX indicators are review signals, not proof of malware.
+SIKIDA is not a full antivirus engine and does not provide a malware verdict. Ultra Defense is a selected event watch, not a guaranteed always-running protection service. It does not block app installations, read Bluetooth file-transfer payloads, automatically enable Bluetooth, or inspect other apps' private data. Network telemetry is connection metadata, not packet inspection; SIKIDA does not read HTTPS page content. Shared-file checks are bounded signature and marker checks, not recursive archive extraction or full antivirus scanning. Link review checks URL shape only and does not open URLs, resolve domains, or query live reputation. It does not execute APKs, perform dynamic behavior analysis, intercept traffic, or repair system vulnerabilities. Android may limit which installed apps are visible. A valid APK signature proves integrity under a signing key, not publisher identity or benign behavior. Permission and DEX indicators are review signals, not proof of malware.
 
 ## Build
 
