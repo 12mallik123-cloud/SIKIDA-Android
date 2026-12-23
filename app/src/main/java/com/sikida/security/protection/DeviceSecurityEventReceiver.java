@@ -73,6 +73,8 @@ public final class DeviceSecurityEventReceiver extends BroadcastReceiver {
             handleBluetoothConnection(context, intent);
         } else if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(action)) {
             handleBluetoothPairingRequest(context);
+        } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
+            handleBluetoothBondState(context, intent);
         } else if (Intent.ACTION_PACKAGE_ADDED.equals(action)) {
             if (AppInventoryConsent.hasConsent(context)) {
                 handlePackageAdded(context, intent);
@@ -103,6 +105,17 @@ public final class DeviceSecurityEventReceiver extends BroadcastReceiver {
             postNotification(context, "Bluetooth is on",
                     "Check pairing and transfer requests. Accept only devices you recognize.");
         }
+    }
+
+    private void handleBluetoothBondState(Context context, Intent intent) {
+        int state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE,
+                BluetoothDevice.BOND_NONE);
+        if (state != BluetoothDevice.BOND_BONDED) return;
+
+        String details = "Android reported that a Bluetooth device pairing/bond completed. SIKIDA cannot judge whether the device is trusted. Review the paired-device list in Android settings and remove devices you do not recognize.";
+        recordEvent(context, "Bluetooth pairing completed", details, 0, "REVIEW");
+        postNotification(context, "Bluetooth pairing completed",
+                "Review the paired-device list in Android settings. Remove devices you do not recognize.");
     }
 
     private void handleBluetoothPairingRequest(Context context) {
