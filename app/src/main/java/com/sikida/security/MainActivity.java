@@ -129,9 +129,6 @@ public final class MainActivity extends Activity {
                 ScheduledProtectionScheduler.disable(this);
                 updateScheduledProtectionButton();
             }
-            if (UltraDefensePreferences.isEnabled(this)) {
-                UltraDefensePreferences.disable(this);
-            }
         }
         updateUltraDefenseButton();
         if (isSupportedShareIntent(getIntent())) pendingSharedIntent = getIntent();
@@ -355,9 +352,9 @@ public final class MainActivity extends Activity {
         ultraTitle.setLetterSpacing(0.08f);
         ultraCard.addView(ultraTitle, bottom(7));
         TextView ultraDescription = text(
-                "When enabled, SIKIDA records app install, update and removal events, Bluetooth radio changes, " +
-                "Bluetooth profile connections and pairing requests. Live network status is shown while SIKIDA is open. " +
-                "Event summaries stay on this phone. This mode does not block installations or inspect Bluetooth transfers.",
+                "When enabled, SIKIDA watches Bluetooth radio changes, profile connections and pairing requests. " +
+                "App install, update and removal reviews run only with separate app-inventory consent. " +
+                "Network status is shown while SIKIDA is open. Events stay on this phone; file transfers are not inspected.",
                 10, MUTED, false);
         ultraDescription.setLineSpacing(dp(3), 1f);
         ultraCard.addView(ultraDescription, bottom(11));
@@ -450,10 +447,6 @@ public final class MainActivity extends Activity {
     }
 
     private void openAppCatalog() {
-        if (!AppInventoryConsent.hasConsent(this)) {
-            showInventoryConsentDialog();
-            return;
-        }
         if (scanInProgress || apkAnalysisInProgress || historyLoading
                 || onlineLookupInProgress || appCatalogLoading) return;
 
@@ -638,7 +631,6 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("REVOKE", (dialog, which) -> {
                         AppInventoryConsent.revoke(this);
                         ScheduledProtectionScheduler.disable(this);
-                        UltraDefensePreferences.disable(this);
                         updateScheduledProtectionButton();
                         updateUltraDefenseButton();
                         inventoryPrivacyButton.setText("REVIEW APP INVENTORY PRIVACY");
@@ -928,7 +920,7 @@ public final class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Enable Ultra Defense?")
-                .setMessage("With your approval, SIKIDA records app install, update and removal events and reviews selected permissions requested by new or updated apps. It watches Bluetooth radio state, profile connections and incoming pairing requests and can show alerts. Network type, internet validation, captive-portal and metered status are monitored while SIKIDA is open. Event summaries stay on this phone. This does not block installations, identify the contents of Bluetooth transfers, inspect messages, or read other apps’ private data. Bluetooth and notification permissions are requested separately when needed.")
+                .setMessage("With your approval, SIKIDA watches Bluetooth radio state, Bluetooth profile connections and incoming pairing requests and can show local alerts. App install, update and removal events are reviewed only if you separately enable app-inventory consent. Network type, internet validation, captive-portal and metered status are monitored while SIKIDA is open. Event summaries stay on this phone. This does not block installations, identify Bluetooth file-transfer contents, inspect messages, or read other apps’ private data. Bluetooth and notification permissions are requested separately when needed.")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("CONTINUE", (dialog, which) -> requestBluetoothPermissionForUltraDefense())
                 .show();
@@ -969,7 +961,9 @@ public final class MainActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED;
         scanStatus.setText("ULTRA DEFENSE ACTIVE");
         scanStatus.setTextColor(GREEN);
-        String detail = "App-install permission reviews are recorded locally. ";
+        String detail = AppInventoryConsent.hasConsent(this)
+                ? "App install and update permission reviews are recorded locally. "
+                : "Bluetooth event watch is active. App install review is paused until app-inventory consent is separately granted. ";
         detail += bluetoothAllowed ? "Bluetooth state alerts are enabled. " :
                 "Bluetooth monitoring may be limited because Nearby devices permission was not granted. ";
         detail += notificationsAllowed ? "Notifications are allowed." :
@@ -979,8 +973,7 @@ public final class MainActivity extends Activity {
 
     private void updateUltraDefenseButton() {
         if (ultraDefenseButton == null) return;
-        boolean enabled = UltraDefensePreferences.isEnabled(this)
-                && AppInventoryConsent.hasConsent(this);
+        boolean enabled = UltraDefensePreferences.isEnabled(this);
         ultraDefenseButton.setText(enabled
                 ? "DISABLE ULTRA DEFENSE" : "ENABLE ULTRA DEFENSE");
     }
