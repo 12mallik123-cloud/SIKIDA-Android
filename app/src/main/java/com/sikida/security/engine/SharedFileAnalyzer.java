@@ -126,8 +126,9 @@ public final class SharedFileAnalyzer {
         if (starts(data, new int[]{0x7F, 0x45, 0x4C, 0x46})) return "ELF_EXECUTABLE";
         if (starts(data, new int[]{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1})) return "OLE_CONTAINER";
         if (startsAscii(data, "RIFF") && containsAsciiAt(data, "WEBP", 8)) return "WEBP";
-        if (startsAscii(data, "PK\u0003\u0004") || startsAscii(data, "PK\u0005\u0006")
-                || startsAscii(data, "PK\u0007\u0008")) return "ZIP_CONTAINER";
+        if (starts(data, new int[]{0x50, 0x4B, 0x03, 0x04})
+                || starts(data, new int[]{0x50, 0x4B, 0x05, 0x06})
+                || starts(data, new int[]{0x50, 0x4B, 0x07, 0x08})) return "ZIP_CONTAINER";
 
         String prefix = new String(data, java.nio.charset.StandardCharsets.UTF_8)
                 .replace("\uFEFF", "").trim().toLowerCase(Locale.ROOT);
@@ -173,7 +174,7 @@ public final class SharedFileAnalyzer {
     private static boolean isKnownExtension(String name) {
         String[] extensions = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".zip",
                 ".rar", ".7z", ".apk", ".jar", ".exe", ".dll", ".doc", ".xls", ".ppt",
-                ".docm", ".xlsm", ".pptm", ".svg", ".html", ".htm", ".js", ".mjs",
+                ".docx", ".xlsx", ".pptx", ".docm", ".xlsm", ".pptm", ".svg", ".html", ".htm", ".js", ".mjs",
                 ".hta", ".ps1", ".bat", ".cmd", ".vbs", ".sh", ".py"};
         for (String extension : extensions) if (name.endsWith(extension)) return true;
         return false;
