@@ -16,7 +16,7 @@ For other files shared with SIKIDA, it streams the file locally (maximum 128 MB)
 
 For shared links, SIKIDA parses the URL structure locally and may flag characteristics such as HTTP, URL shorteners, IP-literal hosts, user-info, or punycode. It does not open the URL, resolve DNS, follow redirects, or query live domain reputation. Link history stores the host and review signals, not the complete URL path or query.
 
-When Ultra Defense is enabled, SIKIDA may record Android-reported app install, update, and removal events (only while app-inventory consent is active), Bluetooth radio state changes, Bluetooth profile connection changes, and incoming pairing-request events. Event summaries and review signals stay in local history. SIKIDA does not read Bluetooth file-transfer content, and does not accept or reject pairing requests for the user.
+When Ultra Defense is enabled, SIKIDA may record Android-reported app install, update, and removal events (only while app-inventory consent is active), Bluetooth radio state changes, Bluetooth profile connection changes, incoming pairing requests, and completed Bluetooth pairings. Event summaries and review signals stay in local history. SIKIDA does not read Bluetooth file-transfer content, and does not accept or reject pairing requests for the user.
 
 While the SIKIDA screen is open, network metadata may include transport type, Android-validated connectivity, captive portal status, metered state, and whether Android reports a VPN transport. SIKIDA does not inspect packets or read HTTPS page content.
 
