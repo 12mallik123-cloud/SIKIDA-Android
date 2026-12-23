@@ -7,6 +7,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothDevice;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -43,6 +44,8 @@ public final class DeviceSecurityEventReceiver extends BroadcastReceiver {
             handleBluetoothState(context, intent);
         } else if (BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED.equals(action)) {
             handleBluetoothConnection(context, intent);
+        } else if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(action)) {
+            handleBluetoothPairingRequest(context);
         } else if (Intent.ACTION_PACKAGE_ADDED.equals(action)) {
             if (AppInventoryConsent.hasConsent(context)) {
                 handlePackageAdded(context, intent);
@@ -73,6 +76,13 @@ public final class DeviceSecurityEventReceiver extends BroadcastReceiver {
             postNotification(context, "Bluetooth is on",
                     "Check pairing and transfer requests. Accept only devices you recognize.");
         }
+    }
+
+    private void handleBluetoothPairingRequest(Context context) {
+        String details = "Android reported an incoming Bluetooth pairing request. SIKIDA cannot authenticate the person or device from this event. Approve pairing only when you initiated it and can verify the device shown by Android.";
+        recordEvent(context, "Bluetooth pairing request", details, 0, "REVIEW");
+        postNotification(context, "Bluetooth pairing request",
+                "A device is requesting pairing. Approve only if you started the request and recognize the device.");
     }
 
     private void handleBluetoothConnection(Context context, Intent intent) {
