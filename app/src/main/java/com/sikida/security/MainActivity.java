@@ -964,7 +964,7 @@ public final class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Enable Ultra Defense?")
-                .setMessage("With your approval, SIKIDA watches Bluetooth radio state, Bluetooth profile connections and incoming pairing requests and can show local alerts. App install, update and removal events are reviewed only if you separately enable app-inventory consent. Network type, internet validation, captive-portal and metered status are monitored while SIKIDA is open. Event summaries stay on this phone. This does not block installations, identify Bluetooth file-transfer contents, inspect messages, or read other apps’ private data. Bluetooth and notification permissions are requested separately when needed.")
+                .setMessage("With your approval, SIKIDA records Bluetooth radio state, profile connections, incoming pairing requests and completed pairings when Android delivers those events. App install, update and removal reviews run only while SIKIDA is open and only if app-inventory consent is separately active. Network type, internet validation, captive-portal and metered status are monitored while SIKIDA is open. Event summaries stay on this phone. This does not block installations, identify Bluetooth file-transfer contents, inspect messages, or read other apps’ private data. Android may defer or omit some background events; this is not guaranteed continuous monitoring. Bluetooth and notification permissions are requested separately when needed.")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("CONTINUE", (dialog, which) -> requestBluetoothPermissionForUltraDefense())
                 .show();
@@ -1007,7 +1007,7 @@ public final class MainActivity extends Activity {
         scanStatus.setText("ULTRA DEFENSE ACTIVE");
         scanStatus.setTextColor(GREEN);
         String detail = AppInventoryConsent.hasConsent(this)
-                ? "App install and update permission reviews are recorded locally. "
+                ? "App install, update and removal permission reviews are recorded locally while SIKIDA is open. "
                 : "Bluetooth event watch is active. App install review is paused until app-inventory consent is separately granted. ";
         detail += bluetoothAllowed ? "Bluetooth state alerts are enabled. " :
                 "Bluetooth monitoring may be limited because Nearby devices permission was not granted. ";
