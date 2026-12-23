@@ -156,7 +156,7 @@ public final class MainActivity extends Activity {
         setIntent(intent);
         if (isSupportedShareIntent(intent)) {
             pendingSharedIntent = intent;
-            if (!scanInProgress && !apkAnalysisInProgress) processPendingSharedIntent();
+            processPendingSharedIntent();
         }
     }
 
@@ -680,6 +680,8 @@ public final class MainActivity extends Activity {
         scanInProgress = true;
         scanButton.setEnabled(false);
         apkButton.setEnabled(false);
+        hashLookupButton.setEnabled(false);
+        scheduledProtectionButton.setEnabled(false);
         if (appsButton != null) appsButton.setEnabled(false);
         historyButton.setEnabled(false);
         clearHistoryButton.setEnabled(false);
@@ -1471,6 +1473,9 @@ public final class MainActivity extends Activity {
         reviewValue.setText(String.valueOf(reviewFlags));
         scanStatus.setText(successful ? "SHARED CONTENT REVIEW COMPLETE" : "SHARED CONTENT REVIEW INCOMPLETE");
         scanStatus.setTextColor(successful ? GREEN : AMBER);
+        scanDetail.setText(successful
+                ? "The shared item was reviewed locally. No file was executed, no page was opened, and no file bytes were uploaded. This is not a full malware verdict."
+                : "The shared item could not be fully read. No file was executed or uploaded.");
         scanButton.setText("RUN SECURITY SCAN");
         scanButton.setEnabled(true);
         scanButton.setAlpha(1f);
@@ -1479,6 +1484,9 @@ public final class MainActivity extends Activity {
         apkButton.setAlpha(1f);
         if (appsButton != null) appsButton.setEnabled(AppInventoryConsent.hasConsent(this));
         if (sharedContentButton != null) sharedContentButton.setEnabled(true);
+        hashLookupButton.setEnabled(lastAnalyzedApkSha256 != null);
+        hashLookupButton.setAlpha(lastAnalyzedApkSha256 == null ? 0.45f : 1f);
+        scheduledProtectionButton.setEnabled(true);
         historyButton.setEnabled(true);
         clearHistoryButton.setEnabled(true);
         scanInProgress = false;
@@ -1529,6 +1537,12 @@ public final class MainActivity extends Activity {
 
         String displayName = querySharedDisplayName(uri);
         String mimeType = getContentResolver().getType(uri);
+        if ((mimeType != null && mimeType.equalsIgnoreCase(
+                "application/vnd.android.package-archive"))
+                || displayName.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+            analyzeSelectedApk(uri);
+            return;
+        }
         beginSharedContentScan("Reading the shared file as a stream. SIKIDA will not execute it, extract archives, or upload it.");
 
         scanExecutor.execute(() -> {
@@ -1865,6 +1879,7 @@ public final class MainActivity extends Activity {
         historyButton.setEnabled(true);
         clearHistoryButton.setEnabled(true);
         apkAnalysisInProgress = false;
+        processPendingSharedIntent();
     }
 
     private void addFinding(String title, String detail, String tag, int color) {
