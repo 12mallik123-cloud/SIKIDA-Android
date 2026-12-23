@@ -29,16 +29,6 @@
             </intent-filter>
         </activity>
         <receiver
-            android:name=".protection.DeviceSecurityEventReceiver"
-            android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.PACKAGE_ADDED" />
-                <action android:name="android.intent.action.PACKAGE_REMOVED" />
-                <data android:scheme="package" />
-            </intent-filter>
-        </receiver>
-        <receiver
             android:name=".protection.BluetoothSecurityEventReceiver"
             android:enabled="true"
             android:exported="true">
