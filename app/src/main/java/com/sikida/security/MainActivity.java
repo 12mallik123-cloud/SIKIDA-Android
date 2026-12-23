@@ -14,7 +14,9 @@ import com.sikida.security.protection.ScheduledProtectionScheduler;
 import com.sikida.security.protection.UltraDefensePreferences;
 import com.sikida.security.privacy.AppInventoryConsent;
 import com.sikida.security.engine.InstalledAppCatalogScanner;
+import com.sikida.security.engine.SharedFileAnalyzer;
 import com.sikida.security.intelligence.OfflineSecurityAdvisor;
+import com.sikida.security.intelligence.SharedLinkAnalyzer;
 import com.sikida.security.model.InstalledAppEntry;
 import com.sikida.security.ui.AppCatalogDialog;
 
@@ -23,6 +25,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.content.Intent;
 import android.net.Uri;
 import android.net.ConnectivityManager;
@@ -42,6 +45,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -52,6 +56,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.text.DateFormat;
@@ -75,6 +80,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_DAILY_SCAN_NOTIFICATIONS = 4202;
     private static final int REQUEST_ULTRA_DEFENSE_BLUETOOTH = 4203;
     private static final int REQUEST_ULTRA_DEFENSE_NOTIFICATIONS = 4204;
+    private static final int REQUEST_SHARED_FILE = 4205;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
@@ -91,6 +97,7 @@ public final class MainActivity extends Activity {
     private Button clearHistoryButton;
     private Button scheduledProtectionButton;
     private Button ultraDefenseButton;
+    private Button sharedContentButton;
     private Button hashLookupButton;
     private Button inventoryPrivacyButton;
     private Button appsButton;
@@ -101,6 +108,7 @@ public final class MainActivity extends Activity {
     private boolean secureScreenLockDetected;
     private String patchRecommendation = "Check for Android security updates in device settings.";
     private String lastAnalyzedApkSha256;
+    private Intent pendingSharedIntent;
     private boolean scanInProgress;
     private boolean apkAnalysisInProgress;
     private boolean historyLoading;
@@ -126,6 +134,7 @@ public final class MainActivity extends Activity {
             }
         }
         updateUltraDefenseButton();
+        if (isSupportedShareIntent(getIntent())) pendingSharedIntent = getIntent();
         runScan();
     }
 
@@ -139,6 +148,16 @@ public final class MainActivity extends Activity {
     protected void onStop() {
         unregisterConnectivityMonitor();
         super.onStop();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (isSupportedShareIntent(intent)) {
+            pendingSharedIntent = intent;
+            if (!scanInProgress && !apkAnalysisInProgress) processPendingSharedIntent();
+        }
     }
 
     @Override
@@ -336,7 +355,7 @@ public final class MainActivity extends Activity {
         ultraTitle.setLetterSpacing(0.08f);
         ultraCard.addView(ultraTitle, bottom(7));
         TextView ultraDescription = text(
-                "When enabled, SIKIDA records app install, update and removal events, Bluetooth radio changes " +
+                "When enabled, SIKIDA records app install, update and removal events, Bluetooth radio changes, " +
                 "Bluetooth profile connections and pairing requests. Live network status is shown while SIKIDA is open. " +
                 "Event summaries stay on this phone. This mode does not block installations or inspect Bluetooth transfers.",
                 10, MUTED, false);
@@ -348,6 +367,12 @@ public final class MainActivity extends Activity {
         ultraCard.addView(ultraDefenseButton, new LinearLayout.LayoutParams(-1, dp(47)));
         root.addView(ultraCard, bottom(14));
         updateUltraDefenseButton();
+
+        sharedContentButton = iconButton(
+                com.sikida.security.R.drawable.sikida_ic_file,
+                "SCAN A FILE OR CHECK A LINK");
+        sharedContentButton.setOnClickListener(v -> openSharedContentOptions());
+        root.addView(sharedContentButton, bottom(11));
 
         inventoryPrivacyButton = iconButton(
                 com.sikida.security.R.drawable.sikida_ic_shield,
@@ -813,7 +838,9 @@ public final class MainActivity extends Activity {
         historyButton.setEnabled(true);
         clearHistoryButton.setEnabled(true);
         if (appsButton != null) appsButton.setEnabled(AppInventoryConsent.hasConsent(this));
+        if (sharedContentButton != null) sharedContentButton.setEnabled(true);
         scanInProgress = false;
+        processPendingSharedIntent();
     }
 
     private void checkScreenLock() {
@@ -1338,11 +1365,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_APK_FILE || resultCode != RESULT_OK
-                || data == null || data.getData() == null) {
-            return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (requestCode == REQUEST_APK_FILE) {
+            analyzeSelectedApk(data.getData());
+        } else if (requestCode == REQUEST_SHARED_FILE) {
+            analyzeSharedUri(data.getData());
         }
-        analyzeSelectedApk(data.getData());
     }
 
     private void analyzeSelectedApk(Uri apkUri) {
