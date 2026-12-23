@@ -456,7 +456,7 @@ public final class MainActivity extends Activity {
         root.addView(hashLookupButton, bottom(10));
 
         historyButton = iconButton(com.sikida.security.R.drawable.sikida_ic_history,
-                "VIEW SCAN HISTORY");
+                "VIEW SECURITY ACTIVITY");
         historyButton.setOnClickListener(v -> showScanHistory());
         root.addView(historyButton, bottom(10));
 
@@ -1171,7 +1171,7 @@ public final class MainActivity extends Activity {
         apkButton.setEnabled(false);
         historyButton.setEnabled(false);
         clearHistoryButton.setEnabled(false);
-        scanStatus.setText("LOADING LOCAL HISTORY");
+        scanStatus.setText("LOADING SECURITY ACTIVITY");
         scanStatus.setTextColor(CYAN);
         scanDetail.setText("Reading recent scan summaries from this device.");
         results.removeAllViews();
@@ -1195,7 +1195,7 @@ public final class MainActivity extends Activity {
                     addFinding("HISTORY UNAVAILABLE", errorMessage, "UNKNOWN", AMBER);
                 } else if (result == null || result.isEmpty()) {
                     addFinding("NO SAVED SCANS",
-                            "Completed device scans and APK analyses will appear here. "
+                            "Device scans, app events, Bluetooth events and shared-file reviews appear here. "
                                     + "History stays on this device.",
                             "INFO", BLUE);
                 } else {
@@ -1222,9 +1222,9 @@ public final class MainActivity extends Activity {
                     }
                 }
 
-                scanStatus.setText("LOCAL HISTORY");
+                scanStatus.setText("SECURITY ACTIVITY");
                 scanStatus.setTextColor(GREEN);
-                scanDetail.setText("Showing up to 25 recent records. Up to 100 are retained locally.");
+                scanDetail.setText("Showing up to 25 recent security records. Up to 100 are retained locally.");
                 signalsValue.setText(String.valueOf(results.getChildCount()));
                 appsValue.setText("—");
                 reviewValue.setText("—");
