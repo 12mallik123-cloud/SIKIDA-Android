@@ -24,7 +24,7 @@ SIKIDA is a local-first Android security review utility. It inspects selected de
 - Optional CIRCL known-file hash lookup after separate confirmation; only the SHA-256 of the last reviewed APK or shared file is sent, never file bytes.
 - Local scan history with bounded retention.
 - Optional Android WorkManager daily review; Android may delay the run.
-- User-enabled Ultra Defense event watch: records Android-reported app install, update and removal events; Bluetooth radio state, profile connection and pairing-request events; local review history and optional notifications.
+- User-enabled Ultra Defense event watch: records Android-reported app install, update and removal events; Bluetooth radio state, profile connection, pairing-request and completed-pairing events; local review history and optional notifications.
 - Network telemetry for transport type, Android-validated connectivity, captive portal, metered state and VPN transport while the SIKIDA screen is active.
 - Share-to-SIKIDA intake for a single shared file or link. APK files use the APK analyzer; other files receive bounded SHA-256 and file-signature checks (up to 128 MB); links receive an offline URL-shape review.
 
