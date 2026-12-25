@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="sikida_icon_background">#06101E</color>
-    <color name="sikida_cyan">#45E6F2</color>
-    <color name="sikida_blue">#247BFF</color>
+    <color name="sikida_icon_background">#070B10</color>
+    <color name="sikida_cyan">#B8FF5A</color>
+    <color name="sikida_blue">#58D7E8</color>
 </resources>

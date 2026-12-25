@@ -1,0 +1,71 @@
+name: SIKIDA Signed Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      SIKIDA_RELEASE_STORE_FILE: ${{ github.workspace }}/sikida-release.jks
+      SIKIDA_RELEASE_STORE_PASSWORD: ${{ secrets.SIKIDA_RELEASE_STORE_PASSWORD }}
+      SIKIDA_RELEASE_KEY_ALIAS: ${{ secrets.SIKIDA_RELEASE_KEY_ALIAS }}
+      SIKIDA_RELEASE_KEY_PASSWORD: ${{ secrets.SIKIDA_RELEASE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          set -eu
+          set +o pipefail
+          SDKMANAGER="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          if [[ -d "$ANDROID_HOME/platforms/android-37.0" && ! -e "$ANDROID_HOME/platforms/android-37" ]]; then ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"; fi
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+      - name: Restore private signing key
+        shell: bash
+        env:
+          SIKIDA_RELEASE_KEYSTORE_BASE64: ${{ secrets.SIKIDA_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -eu
+          test -n "$SIKIDA_RELEASE_KEYSTORE_BASE64"
+          printf "%s" "$SIKIDA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$SIKIDA_RELEASE_STORE_FILE"
+          chmod 600 "$SIKIDA_RELEASE_STORE_FILE"
+      - name: Test and build signed APK
+        run: gradle --no-daemon --stacktrace clean testDebugUnitTest verifyReleaseSigning assembleRelease
+      - name: Verify signature and checksum
+        shell: bash
+        run: |
+          set -eu
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
+          sha256sum "$APK" > app/build/outputs/apk/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SIKIDA-${{ github.ref_name }}-signed-release
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/SHA256SUMS.txt
