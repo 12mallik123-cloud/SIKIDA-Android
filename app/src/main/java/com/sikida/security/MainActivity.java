@@ -67,14 +67,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int BG = Color.rgb(6, 11, 21);
-    private static final int SURFACE = Color.rgb(13, 24, 39);
-    private static final int SURFACE_ALT = Color.rgb(16, 31, 49);
-    private static final int TEXT = Color.rgb(239, 247, 255);
-    private static final int MUTED = Color.rgb(144, 164, 185);
-    private static final int CYAN = Color.rgb(69, 230, 242);
-    private static final int BLUE = Color.rgb(48, 135, 255);
-    private static final int GREEN = Color.rgb(81, 231, 180);
+    private static final int BG = Color.rgb(7, 11, 16);
+    private static final int SURFACE = Color.rgb(13, 21, 28);
+    private static final int SURFACE_ALT = Color.rgb(18, 29, 37);
+    private static final int TEXT = Color.rgb(242, 246, 241);
+    private static final int MUTED = Color.rgb(134, 149, 155);
+    private static final int CYAN = Color.rgb(184, 255, 90);
+    private static final int BLUE = Color.rgb(88, 215, 232);
+    private static final int GREEN = Color.rgb(184, 255, 90);
     private static final int AMBER = Color.rgb(255, 190, 92);
     private static final int RED = Color.rgb(255, 105, 125);
     private static final int REQUEST_APK_FILE = 4201;
@@ -87,6 +87,11 @@ public final class MainActivity extends Activity {
     private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
     private LinearLayout root;
     private LinearLayout results;
+    private ScrollView pageScroll;
+    private LinearLayout bottomNavigation;
+    private View scanSection;
+    private View settingsSection;
+    private int selectedNavigation = 0;
     private TextView scanStatus;
     private TextView scanDetail;
     private TextView signalsValue;
@@ -202,41 +207,158 @@ public final class MainActivity extends Activity {
     }
 
     private void buildScreen() {
-        ScrollView page = new ScrollView(this);
-        page.setFillViewport(true);
-        page.setClipToPadding(false);
-        page.setVerticalScrollBarEnabled(false);
-        page.setBackgroundColor(BG);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(BG);
+
+        pageScroll = new ScrollView(this);
+        pageScroll.setFillViewport(false);
+        pageScroll.setClipToPadding(false);
+        pageScroll.setVerticalScrollBarEnabled(false);
+        pageScroll.setBackgroundColor(BG);
         if (Build.VERSION.SDK_INT >= 30) {
-            page.setOnApplyWindowInsetsListener((view, insets) -> {
+            pageScroll.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                view.setPadding(bars.left, bars.top, bars.right, 0);
                 return insets;
             });
         }
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(19), dp(17), dp(19), dp(30));
-        page.addView(root);
+        root.setPadding(dp(20), dp(17), dp(20), dp(24));
+        root.setClipToPadding(false);
+        pageScroll.addView(root, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT));
 
         buildTopBar();
         buildHero();
         buildStatusPanel();
         buildMetrics();
-        addSectionHeading("SECURITY TELEMETRY", "Signals from this device");
+
+        addSectionHeading("LATEST SECURITY SIGNALS", "What SIKIDA found on this device");
         results = new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
-        root.addView(results, bottom(22));
+        root.addView(results, bottom(24));
+
         buildControlCenter();
 
-        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  VERSION 0.6.0", 9, MUTED, true);
+        TextView footer = text("SIKIDA  /  PRIVATE BY DESIGN  /  VERSION 0.6.0", 8, MUTED, true);
         footer.setGravity(Gravity.CENTER);
-        footer.setLetterSpacing(0.08f);
-        footer.setPadding(0, dp(10), 0, dp(4));
+        footer.setLetterSpacing(0.09f);
+        footer.setPadding(0, dp(12), 0, dp(8));
         root.addView(footer);
 
-        setContentView(page);
+        shell.addView(pageScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        buildBottomNavigation(shell);
+        setContentView(shell);
+    }
+
+    private void buildBottomNavigation(LinearLayout shell) {
+        bottomNavigation = new LinearLayout(this);
+        bottomNavigation.setOrientation(LinearLayout.HORIZONTAL);
+        bottomNavigation.setGravity(Gravity.CENTER);
+        bottomNavigation.setPadding(dp(8), dp(7), dp(8), dp(7));
+        GradientDrawable navBackground = rounded(SURFACE, 18);
+        navBackground.setStroke(dp(1), Color.rgb(34, 47, 48));
+        bottomNavigation.setBackground(navBackground);
+        bottomNavigation.setElevation(dp(12));
+
+        String[] labels = {"Home", "Scan", "Apps", "Activity", "Settings"};
+        int[] icons = {
+                com.sikida.security.R.drawable.sikida_ic_shield,
+                com.sikida.security.R.drawable.sikida_ic_file,
+                com.sikida.security.R.drawable.sikida_ic_apps,
+                com.sikida.security.R.drawable.sikida_ic_history,
+                com.sikida.security.R.drawable.sikida_ic_settings
+        };
+
+        for (int i = 0; i < labels.length; i++) {
+            final int tab = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(3), dp(4), dp(3), dp(3));
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setContentDescription(labels[i]);
+
+            View indicator = new View(this);
+            indicator.setBackground(rounded(Color.TRANSPARENT, 2));
+            item.addView(indicator, new LinearLayout.LayoutParams(dp(18), dp(2)));
+
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(icons[i]);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
+            iconParams.topMargin = dp(4);
+            item.addView(icon, iconParams);
+
+            TextView label = text(labels[i], 8, MUTED, true);
+            label.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            labelParams.topMargin = dp(4);
+            item.addView(label, labelParams);
+
+            item.setOnClickListener(v -> navigateToBottomTab(tab));
+            bottomNavigation.addView(item, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        }
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            bottomNavigation.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                view.setPadding(dp(8), dp(7), dp(8), dp(7) + bars.bottom);
+                return insets;
+            });
+        }
+        shell.addView(bottomNavigation, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        updateBottomNavigationSelection(0);
+    }
+
+    private void navigateToBottomTab(int tab) {
+        selectedNavigation = tab;
+        updateBottomNavigationSelection(tab);
+        if (tab == 0) {
+            pageScroll.smoothScrollTo(0, 0);
+        } else if (tab == 1) {
+            scrollToSection(scanSection);
+        } else if (tab == 2) {
+            if (AppInventoryConsent.hasConsent(this)) {
+                openAppCatalog();
+            } else {
+                showInventoryConsentDialog();
+            }
+        } else if (tab == 3) {
+            showScanHistory();
+        } else if (tab == 4) {
+            scrollToSection(settingsSection);
+        }
+    }
+
+    private void scrollToSection(View section) {
+        if (section == null || pageScroll == null) return;
+        pageScroll.post(() -> pageScroll.smoothScrollTo(
+                0, Math.max(0, section.getTop() - dp(14))));
+    }
+
+    private void updateBottomNavigationSelection(int selected) {
+        if (bottomNavigation == null) return;
+        for (int i = 0; i < bottomNavigation.getChildCount(); i++) {
+            LinearLayout item = (LinearLayout) bottomNavigation.getChildAt(i);
+            boolean active = i == selected;
+            View indicator = item.getChildAt(0);
+            ImageView icon = (ImageView) item.getChildAt(1);
+            TextView label = (TextView) item.getChildAt(2);
+            indicator.setBackground(rounded(active ? CYAN : Color.TRANSPARENT, 2));
+            icon.setColorFilter(active ? CYAN : MUTED);
+            label.setTextColor(active ? TEXT : MUTED);
+            item.setBackground(rounded(active ? Color.rgb(24, 38, 29) : Color.TRANSPARENT, 12));
+        }
     }
 
     private void buildTopBar() {
@@ -247,37 +369,45 @@ public final class MainActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(com.sikida.security.R.drawable.sikida_mark);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        logo.setContentDescription("SIKIDA shield logo");
-        logo.setPadding(dp(4), dp(4), dp(4), dp(4));
-        logo.setBackground(rounded(Color.rgb(12, 29, 46), 15));
-        top.addView(logo, new LinearLayout.LayoutParams(dp(50), dp(50)));
+        logo.setContentDescription("SIKIDA geometric shield mark");
+        logo.setPadding(dp(5), dp(5), dp(5), dp(5));
+        GradientDrawable logoTile = rounded(Color.rgb(17, 30, 27), 15);
+        logoTile.setStroke(dp(1), Color.rgb(52, 79, 47));
+        logo.setBackground(logoTile);
+        top.addView(logo, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
         LinearLayout identity = new LinearLayout(this);
         identity.setOrientation(LinearLayout.VERTICAL);
         identity.setPadding(dp(11), 0, 0, 0);
-        TextView name = text("SIKIDA", 23, TEXT, true);
-        name.setLetterSpacing(0.09f);
+        TextView name = text("SIKIDA", 22, TEXT, true);
+        name.setLetterSpacing(0.105f);
         identity.addView(name);
-        TextView subtitle = text("MOBILE SECURITY SUITE", 9, MUTED, true);
-        subtitle.setLetterSpacing(0.12f);
-        identity.addView(subtitle);
+        TextView subtitle = text("SECURITY  /  PRIVATE BY DESIGN", 8, MUTED, true);
+        subtitle.setLetterSpacing(0.075f);
+        LinearLayout.LayoutParams subtitleParams = bottom(0);
+        subtitleParams.topMargin = dp(3);
+        identity.addView(subtitle, subtitleParams);
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
 
         connectionStatus = text("●  CHECKING", 8, CYAN, true);
-        connectionStatus.setLetterSpacing(0.035f);
-        connectionStatus.setPadding(dp(9), dp(8), dp(9), dp(8));
-        connectionStatus.setBackground(rounded(Color.rgb(13, 43, 54), 18));
+        connectionStatus.setLetterSpacing(0.025f);
+        connectionStatus.setGravity(Gravity.CENTER);
+        connectionStatus.setPadding(dp(10), dp(9), dp(10), dp(9));
+        GradientDrawable connectionPill = rounded(Color.rgb(27, 43, 24), 18);
+        connectionPill.setStroke(dp(1), Color.rgb(52, 79, 47));
+        connectionStatus.setBackground(connectionPill);
         top.addView(connectionStatus);
         updateConnectivityStatus();
 
-        root.addView(top, bottom(22));
+        root.addView(top, bottom(24));
     }
 
     private void buildHero() {
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(dp(17), dp(18), dp(17), dp(17));
+        hero.setPadding(dp(18), dp(20), dp(18), dp(18));
         hero.setBackground(heroBackground());
+        scanSection = hero;
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -287,59 +417,70 @@ public final class MainActivity extends Activity {
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(0, 0, dp(5), 0);
 
-        TextView eyebrow = text("CYBER DEFENSE CONSOLE", 9, CYAN, true);
-        eyebrow.setLetterSpacing(0.12f);
-        copy.addView(eyebrow, bottom(9));
+        TextView eyebrow = text("ANDROID SECURITY / LOCAL-FIRST", 8, CYAN, true);
+        eyebrow.setLetterSpacing(0.105f);
+        copy.addView(eyebrow, bottom(11));
 
-        TextView headline = text("Your digital world,\nunder watch.", 23, TEXT, true);
+        TextView headline = text("Security,\nconsidered.", 27, TEXT, true);
+        headline.setLetterSpacing(-0.025f);
         headline.setLineSpacing(dp(3), 1f);
-        copy.addView(headline, bottom(8));
+        copy.addView(headline, bottom(10));
 
         TextView description = text(
-                "Local-first protection insights. Clear recommendations. You stay in control.",
-                11, MUTED, false);
+                "Understand your device. Review the signals. Stay in control.",
+                10, MUTED, false);
         description.setLineSpacing(dp(3), 1f);
         copy.addView(description);
         top.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
 
         RadarView radar = new RadarView(this);
-        top.addView(radar, new LinearLayout.LayoutParams(dp(126), dp(126)));
-        hero.addView(top, bottom(14));
+        top.addView(radar, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        hero.addView(top, bottom(17));
 
-        TextView localTag = text("◈  ON-DEVICE SCAN  •  USER CONTROLLED", 9, MUTED, true);
-        localTag.setLetterSpacing(0.05f);
-        localTag.setPadding(dp(2), 0, 0, dp(12));
-        hero.addView(localTag);
+        LinearLayout localRow = new LinearLayout(this);
+        localRow.setOrientation(LinearLayout.HORIZONTAL);
+        localRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView localTag = text("●  ON-DEVICE CHECKS", 8, CYAN, true);
+        localTag.setLetterSpacing(0.06f);
+        localRow.addView(localTag, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView privacyTag = text("NO UPLOAD", 8, MUTED, true);
+        privacyTag.setLetterSpacing(0.08f);
+        localRow.addView(privacyTag);
+        hero.addView(localRow, bottom(13));
 
-        scanButton = primaryButton("RUN SECURITY SCAN");
+        scanButton = primaryButton("RUN DEVICE CHECK");
         setButtonIcon(scanButton, com.sikida.security.R.drawable.sikida_ic_shield);
         scanButton.setOnClickListener(v -> runScan());
-        hero.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(49)));
+        hero.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(51)));
 
-        root.addView(hero, bottom(15));
+        root.addView(hero, bottom(17));
     }
 
     private void buildStatusPanel() {
         LinearLayout panel = card();
+
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.HORIZONTAL);
         heading.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView label = text("SYSTEM STATUS", 9, MUTED, true);
-        label.setLetterSpacing(0.12f);
+        TextView label = text("LATEST DEVICE CHECK", 8, MUTED, true);
+        label.setLetterSpacing(0.11f);
         heading.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView mode = text("LOCAL ENGINE", 9, CYAN, true);
+        TextView mode = text("LOCAL ENGINE", 8, CYAN, true);
         mode.setLetterSpacing(0.06f);
+        mode.setPadding(dp(8), dp(6), dp(8), dp(6));
+        mode.setBackground(rounded(Color.rgb(24, 38, 29), 12));
         heading.addView(mode);
-        panel.addView(heading, bottom(9));
+        panel.addView(heading, bottom(12));
 
-        scanStatus = text("INITIALIZING", 17, TEXT, true);
-        panel.addView(scanStatus, bottom(4));
-        scanDetail = text("Preparing the local security checks.", 11, MUTED, false);
-        scanDetail.setLineSpacing(dp(2), 1f);
+        scanStatus = text("READY TO CHECK", 17, TEXT, true);
+        scanStatus.setLetterSpacing(0.01f);
+        panel.addView(scanStatus, bottom(5));
+        scanDetail = text("Run a local review to inspect the checks Android makes available.", 10, MUTED, false);
+        scanDetail.setLineSpacing(dp(3), 1f);
         panel.addView(scanDetail);
-        root.addView(panel, bottom(13));
+        root.addView(panel, bottom(14));
     }
 
     private void buildMetrics() {
@@ -348,85 +489,97 @@ public final class MainActivity extends Activity {
 
         LinearLayout signals = metricCard("SIGNALS", "—");
         signalsValue = (TextView) signals.getChildAt(1);
-        LinearLayout apps = metricCard("APPS VISIBLE", "—");
+        LinearLayout apps = metricCard("APPS REVIEWED", "—");
         appsValue = (TextView) apps.getChildAt(1);
-        LinearLayout review = metricCard("REVIEW FLAGS", "—");
+        LinearLayout review = metricCard("NEED REVIEW", "—");
         reviewValue = (TextView) review.getChildAt(1);
 
-        LinearLayout.LayoutParams item = new LinearLayout.LayoutParams(0, -2, 1f);
-        item.rightMargin = dp(6);
-        metrics.addView(signals, item);
-        LinearLayout.LayoutParams item2 = new LinearLayout.LayoutParams(0, -2, 1f);
-        item2.leftMargin = dp(3);
-        item2.rightMargin = dp(3);
-        metrics.addView(apps, item2);
-        LinearLayout.LayoutParams item3 = new LinearLayout.LayoutParams(0, -2, 1f);
-        item3.leftMargin = dp(6);
-        metrics.addView(review, item3);
-        root.addView(metrics, bottom(23));
+        LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, -2, 1f);
+        first.rightMargin = dp(5);
+        metrics.addView(signals, first);
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1f);
+        second.leftMargin = dp(3);
+        second.rightMargin = dp(3);
+        metrics.addView(apps, second);
+        LinearLayout.LayoutParams third = new LinearLayout.LayoutParams(0, -2, 1f);
+        third.leftMargin = dp(5);
+        metrics.addView(review, third);
+        root.addView(metrics, bottom(25));
     }
 
     private LinearLayout metricCard(String label, String value) {
         LinearLayout metric = new LinearLayout(this);
         metric.setOrientation(LinearLayout.VERTICAL);
-        metric.setPadding(dp(11), dp(12), dp(8), dp(12));
-        metric.setBackground(rounded(SURFACE, 14));
+        metric.setPadding(dp(11), dp(13), dp(8), dp(13));
+        GradientDrawable background = rounded(SURFACE, 14);
+        background.setStroke(dp(1), Color.rgb(31, 46, 47));
+        metric.setBackground(background);
 
-        TextView top = text(label, 8, MUTED, true);
-        top.setLetterSpacing(0.07f);
-        metric.addView(top, bottom(7));
+        TextView top = text(label, 7, MUTED, true);
+        top.setLetterSpacing(0.055f);
+        metric.addView(top, bottom(8));
 
-        TextView number = text(value, 23, CYAN, true);
+        TextView number = text(value, 22, CYAN, true);
+        number.setLetterSpacing(-0.02f);
         metric.addView(number);
         return metric;
     }
 
     private void buildControlCenter() {
-        addSectionHeading("CONTROL CENTER", "Actions stay in your hands");
+        addSectionHeading("PROTECTION", "Choose what SIKIDA watches");
 
         LinearLayout ultraCard = card();
+        GradientDrawable ultraBackground = heroBackground();
+        ultraBackground.setStroke(dp(1), Color.rgb(71, 103, 49));
+        ultraCard.setBackground(ultraBackground);
+        settingsSection = ultraCard;
+
         LinearLayout ultraHeading = new LinearLayout(this);
         ultraHeading.setOrientation(LinearLayout.HORIZONTAL);
         ultraHeading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView ultraTitle = text("ULTRA DEFENSE  /  DEVICE WATCH", 10, CYAN, true);
-        ultraTitle.setLetterSpacing(0.08f);
-        ultraHeading.addView(ultraTitle,
-                new LinearLayout.LayoutParams(0, -2, 1f));
-        ultraDefenseStatusLabel = text("● MONITORING OFF", 9, MUTED, true);
-        ultraDefenseStatusLabel.setPadding(dp(9), dp(5), dp(9), dp(5));
-        ultraDefenseStatusLabel.setBackground(rounded(SURFACE_ALT, 18));
+
+        TextView ultraTitle = text("ULTRA DEFENSE", 10, CYAN, true);
+        ultraTitle.setLetterSpacing(0.07f);
+        ultraHeading.addView(ultraTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        ultraDefenseStatusLabel = text("●  MONITORING OFF", 8, MUTED, true);
+        ultraDefenseStatusLabel.setPadding(dp(8), dp(6), dp(8), dp(6));
+        ultraDefenseStatusLabel.setBackground(rounded(SURFACE_ALT, 14));
         ultraHeading.addView(ultraDefenseStatusLabel);
-        ultraCard.addView(ultraHeading, bottom(9));
+        ultraCard.addView(ultraHeading, bottom(12));
+
         TextView ultraDescription = text(
-                "When enabled, SIKIDA records Bluetooth events Android exposes. App install, update and removal reviews run only while SIKIDA is open and app-inventory consent is active. " +
-                "Network status is shown while SIKIDA is open. Events stay on this phone; file transfers are not inspected.",
+                "Records Bluetooth state events Android exposes. App install and removal reviews run only while SIKIDA is open and app-inventory consent is active. This does not inspect file transfers or guarantee continuous monitoring.",
                 10, MUTED, false);
         ultraDescription.setLineSpacing(dp(3), 1f);
-        ultraCard.addView(ultraDescription, bottom(11));
+        ultraCard.addView(ultraDescription, bottom(13));
+
         ultraDefenseButton = primaryButton("ENABLE ULTRA DEFENSE");
         setButtonIcon(ultraDefenseButton, com.sikida.security.R.drawable.sikida_ic_shield);
         ultraDefenseButton.setOnClickListener(v -> toggleUltraDefense());
-        ultraCard.addView(ultraDefenseButton, new LinearLayout.LayoutParams(-1, dp(47)));
-        root.addView(ultraCard, bottom(14));
+        ultraCard.addView(ultraDefenseButton, new LinearLayout.LayoutParams(-1, dp(48)));
+        root.addView(ultraCard, bottom(23));
         updateUltraDefenseButton();
+
+        addSectionHeading("QUICK TOOLS", "Review files, apps, and activity");
 
         sharedContentButton = iconButton(
                 com.sikida.security.R.drawable.sikida_ic_file,
                 "SCAN A FILE OR CHECK A LINK");
         sharedContentButton.setOnClickListener(v -> openSharedContentOptions());
-        root.addView(sharedContentButton, bottom(11));
+        root.addView(sharedContentButton, bottom(9));
 
         inventoryPrivacyButton = iconButton(
                 com.sikida.security.R.drawable.sikida_ic_shield,
                 AppInventoryConsent.hasConsent(this)
                         ? "REVOKE APP INVENTORY CONSENT" : "REVIEW APP INVENTORY PRIVACY");
         inventoryPrivacyButton.setOnClickListener(v -> manageInventoryConsent());
-        root.addView(inventoryPrivacyButton, bottom(10));
+        root.addView(inventoryPrivacyButton, bottom(9));
 
-        Button settings = iconButton(
+        Button deviceSettings = iconButton(
                 com.sikida.security.R.drawable.sikida_ic_settings,
-                "OPEN DEVICE SECURITY SETTINGS");
-        settings.setOnClickListener(v -> {
+                "OPEN ANDROID SECURITY SETTINGS");
+        deviceSettings.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
             } catch (Exception ignored) {
@@ -436,46 +589,52 @@ public final class MainActivity extends Activity {
                         .show();
             }
         });
-        root.addView(settings, bottom(10));
+        root.addView(deviceSettings, bottom(9));
 
         appsButton = iconButton(com.sikida.security.R.drawable.sikida_ic_apps,
                 "VIEW INSTALLED APPS");
         appsButton.setOnClickListener(v -> openAppCatalog());
-        root.addView(appsButton, bottom(10));
+        root.addView(appsButton, bottom(9));
 
         apkButton = iconButton(com.sikida.security.R.drawable.sikida_ic_file,
                 "ANALYZE APK FILE");
         apkButton.setOnClickListener(v -> openApkPicker());
-        root.addView(apkButton, bottom(8));
+        root.addView(apkButton, bottom(9));
 
         hashLookupButton = iconButton(com.sikida.security.R.drawable.sikida_ic_cloud,
                 "CHECK LAST FILE HASH ONLINE");
         hashLookupButton.setEnabled(false);
         hashLookupButton.setAlpha(0.45f);
         hashLookupButton.setOnClickListener(v -> confirmOnlineHashLookup());
-        root.addView(hashLookupButton, bottom(10));
+        root.addView(hashLookupButton, bottom(9));
+
+        addSectionHeading("LOCAL ACTIVITY", "Your recent checks stay on this phone");
 
         historyButton = iconButton(com.sikida.security.R.drawable.sikida_ic_history,
                 "VIEW SECURITY ACTIVITY");
         historyButton.setOnClickListener(v -> showScanHistory());
-        root.addView(historyButton, bottom(10));
+        root.addView(historyButton, bottom(9));
 
         clearHistoryButton = iconButton(
                 com.sikida.security.R.drawable.sikida_ic_trash,
-                "CLEAR SCAN HISTORY");
+                "CLEAR SECURITY ACTIVITY");
         clearHistoryButton.setOnClickListener(v -> confirmClearScanHistory());
-        root.addView(clearHistoryButton, bottom(10));
+        root.addView(clearHistoryButton, bottom(21));
+
+        addSectionHeading("SCHEDULED CHECKS", "Android may delay background work");
 
         scheduledProtectionButton = iconButton(com.sikida.security.R.drawable.sikida_ic_clock,
                 "ENABLE DAILY SECURITY SCANS");
         scheduledProtectionButton.setOnClickListener(v -> toggleScheduledProtection());
-        root.addView(scheduledProtectionButton, bottom(12));
+        root.addView(scheduledProtectionButton, bottom(20));
         updateScheduledProtectionButton();
 
+        addSectionHeading("PRIVACY", "Clear limits, no hidden activity");
+
         LinearLayout note = card();
-        note.addView(text("PRIVACY & SCAN LIMITS", 9, CYAN, true), bottom(7));
+        note.addView(text("LOCAL BY DEFAULT", 9, CYAN, true), bottom(8));
         TextView details = text(
-                "Installed-app inventory is optional and requires your explicit consent. SIKIDA reads visible app names, icons, package names and selected granted permissions locally; it does not read other apps' private data or upload the catalogue. You can revoke consent at any time, which also disables scheduled inventory scans. APK analysis is separately available and does not install or execute files. Optional CIRCL lookup sends only a SHA-256 hash after confirmation. Permission signals are not proof of malware.",
+                "Installed-app inventory is optional and requires your explicit consent. SIKIDA reads visible app names, icons, package names and selected granted permissions locally; it does not read other apps' private data or upload the catalogue. You can revoke consent at any time, which also disables scheduled inventory scans. APK analysis does not install or execute files. Optional CIRCL lookup sends only a SHA-256 hash after confirmation. Permission signals are not proof of malware.",
                 10, MUTED, false);
         details.setLineSpacing(dp(3), 1f);
         note.addView(details);
@@ -485,10 +644,14 @@ public final class MainActivity extends Activity {
     private void addSectionHeading(String title, String subtitle) {
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.VERTICAL);
-        heading.addView(text(title, 9, CYAN, true), bottom(4));
+        heading.setPadding(dp(1), 0, 0, 0);
+        TextView eyebrow = text(title, 8, CYAN, true);
+        eyebrow.setLetterSpacing(0.12f);
+        heading.addView(eyebrow, bottom(5));
         TextView sub = text(subtitle, 17, TEXT, true);
+        sub.setLetterSpacing(-0.01f);
         heading.addView(sub);
-        root.addView(heading, bottom(12));
+        root.addView(heading, bottom(13));
     }
 
     private void openAppCatalog() {
@@ -605,7 +768,7 @@ public final class MainActivity extends Activity {
         connectionStatus.setText("● " + transport + "  " + state);
         connectionStatus.setTextColor(online ? CYAN : AMBER);
         connectionStatus.setBackground(rounded(
-                online ? Color.rgb(13, 43, 54) : Color.rgb(53, 38, 23), 18));
+                online ? Color.rgb(27, 43, 24) : Color.rgb(53, 38, 23), 18));
         connectionStatus.setContentDescription(currentNetworkSummary());
     }
 
@@ -1996,19 +2159,20 @@ public final class MainActivity extends Activity {
     }
 
     private GradientDrawable cardBackground() {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(SURFACE);
-        d.setCornerRadius(dp(16));
-        d.setStroke(dp(1), Color.rgb(25, 47, 66));
+        GradientDrawable d = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(16, 25, 30), Color.rgb(11, 18, 24)});
+        d.setCornerRadius(dp(18));
+        d.setStroke(dp(1), Color.rgb(33, 47, 48));
         return d;
     }
 
     private GradientDrawable heroBackground() {
         GradientDrawable d = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(13, 39, 58), Color.rgb(10, 20, 37), Color.rgb(17, 23, 49)});
+                new int[]{Color.rgb(20, 39, 28), Color.rgb(12, 22, 26), Color.rgb(12, 24, 29)});
         d.setCornerRadius(dp(23));
-        d.setStroke(dp(1), Color.rgb(30, 83, 105));
+        d.setStroke(dp(1), Color.rgb(62, 91, 48));
         return d;
     }
 
@@ -2027,14 +2191,14 @@ public final class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(12);
-        b.setLetterSpacing(0.05f);
+        b.setTextSize(11);
+        b.setLetterSpacing(0.06f);
         b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         b.setTextColor(BG);
         b.setMinHeight(dp(49));
         b.setPadding(dp(14), 0, dp(14), 0);
         b.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(Color.argb(55, 255, 255, 255)),
+                ColorStateList.valueOf(Color.argb(48, 7, 11, 16)),
                 rounded(CYAN, 13),
                 rounded(Color.WHITE, 13)));
         return b;
@@ -2044,18 +2208,18 @@ public final class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(10);
-        b.setLetterSpacing(0.045f);
+        b.setTextSize(9);
+        b.setLetterSpacing(0.035f);
         b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        b.setTextColor(CYAN);
-        b.setMinHeight(dp(48));
-        b.setPadding(dp(12), 0, dp(12), 0);
-        GradientDrawable normal = rounded(Color.rgb(10, 25, 40), 13);
-        normal.setStroke(dp(1), Color.rgb(38, 107, 131));
+        b.setTextColor(TEXT);
+        b.setMinHeight(dp(47));
+        b.setPadding(dp(13), 0, dp(13), 0);
+        GradientDrawable normal = rounded(SURFACE, 13);
+        normal.setStroke(dp(1), Color.rgb(38, 56, 54));
         b.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(Color.argb(45, 69, 230, 242)),
+                ColorStateList.valueOf(Color.argb(30, 184, 255, 90)),
                 normal,
-                rounded(Color.WHITE, 13)));
+                rounded(Color.rgb(28, 42, 35), 13)));
         return b;
     }
 
