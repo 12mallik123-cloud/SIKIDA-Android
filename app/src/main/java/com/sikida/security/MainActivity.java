@@ -245,7 +245,7 @@ public final class MainActivity extends Activity {
 
         buildControlCenter();
 
-        TextView footer = text("SIKIDA  /  PRIVATE BY DESIGN  /  VERSION 0.7.0", 8, MUTED, true);
+        TextView footer = text("SIKIDA  /  PRIVATE BY DESIGN  /  VERSION 0.8.0", 8, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setLetterSpacing(0.09f);
         footer.setPadding(0, dp(12), 0, dp(8));
