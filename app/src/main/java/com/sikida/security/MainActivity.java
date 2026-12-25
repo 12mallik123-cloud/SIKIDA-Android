@@ -244,7 +244,7 @@ public final class MainActivity extends Activity {
 
         buildControlCenter();
 
-        TextView footer = text("SIKIDA  /  PRIVATE BY DESIGN  /  VERSION 0.6.0", 8, MUTED, true);
+        TextView footer = text("SIKIDA  /  PRIVATE BY DESIGN  /  VERSION 0.7.0", 8, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setLetterSpacing(0.09f);
         footer.setPadding(0, dp(12), 0, dp(8));
@@ -443,7 +443,7 @@ public final class MainActivity extends Activity {
         TextView localTag = text("●  ON-DEVICE CHECKS", 8, CYAN, true);
         localTag.setLetterSpacing(0.06f);
         localRow.addView(localTag, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView privacyTag = text("NO UPLOAD", 8, MUTED, true);
+        TextView privacyTag = text("APP LIST STAYS LOCAL", 8, MUTED, true);
         privacyTag.setLetterSpacing(0.08f);
         localRow.addView(privacyTag);
         hero.addView(localRow, bottom(13));
