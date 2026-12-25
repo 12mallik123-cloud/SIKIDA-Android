@@ -2507,3 +2507,4 @@ public final class MainActivity extends Activity {
             return value * getResources().getDisplayMetrics().density;
         }
     }
+}
