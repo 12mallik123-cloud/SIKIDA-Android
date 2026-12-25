@@ -129,6 +129,7 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        if (Build.VERSION.SDK_INT >= 28) getWindow().setNavigationBarDividerColor(Color.rgb(34, 47, 48));
         getWindow().getDecorView().setSystemUiVisibility(0);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         buildScreen();
@@ -260,9 +261,9 @@ public final class MainActivity extends Activity {
         bottomNavigation = new LinearLayout(this);
         bottomNavigation.setOrientation(LinearLayout.HORIZONTAL);
         bottomNavigation.setGravity(Gravity.CENTER);
-        bottomNavigation.setPadding(dp(8), dp(7), dp(8), dp(7));
+        bottomNavigation.setPadding(dp(9), dp(8), dp(9), dp(8));
         GradientDrawable navBackground = rounded(SURFACE, 18);
-        navBackground.setStroke(dp(1), Color.rgb(34, 47, 48));
+        navBackground.setStroke(dp(1), Color.rgb(42, 58, 53));
         bottomNavigation.setBackground(navBackground);
         bottomNavigation.setElevation(dp(12));
 
@@ -292,11 +293,12 @@ public final class MainActivity extends Activity {
             ImageView icon = new ImageView(this);
             icon.setImageResource(icons[i]);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(19), dp(19));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20), dp(20));
             iconParams.topMargin = dp(4);
             item.addView(icon, iconParams);
 
             TextView label = text(labels[i], 8, MUTED, true);
+            label.setLetterSpacing(0.005f);
             label.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -305,7 +307,7 @@ public final class MainActivity extends Activity {
             item.addView(label, labelParams);
 
             item.setOnClickListener(v -> navigateToBottomTab(tab));
-            bottomNavigation.addView(item, new LinearLayout.LayoutParams(0, dp(52), 1f));
+            bottomNavigation.addView(item, new LinearLayout.LayoutParams(0, dp(56), 1f));
         }
 
         if (Build.VERSION.SDK_INT >= 30) {
@@ -357,7 +359,7 @@ public final class MainActivity extends Activity {
             indicator.setBackground(rounded(active ? CYAN : Color.TRANSPARENT, 2));
             icon.setColorFilter(active ? CYAN : MUTED);
             label.setTextColor(active ? TEXT : MUTED);
-            item.setBackground(rounded(active ? Color.rgb(24, 38, 29) : Color.TRANSPARENT, 12));
+            item.setBackground(rounded(active ? Color.rgb(26, 43, 26) : Color.TRANSPARENT, 11));
         }
     }
 
@@ -371,35 +373,51 @@ public final class MainActivity extends Activity {
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setContentDescription("SIKIDA geometric shield mark");
         logo.setPadding(dp(5), dp(5), dp(5), dp(5));
-        GradientDrawable logoTile = rounded(Color.rgb(17, 30, 27), 15);
-        logoTile.setStroke(dp(1), Color.rgb(52, 79, 47));
+        GradientDrawable logoTile = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(29, 47, 28), Color.rgb(12, 24, 25)});
+        logoTile.setCornerRadius(dp(15));
+        logoTile.setStroke(dp(1), Color.rgb(65, 94, 48));
         logo.setBackground(logoTile);
-        top.addView(logo, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        logo.setElevation(dp(3));
+        top.addView(logo, new LinearLayout.LayoutParams(dp(47), dp(47)));
 
         LinearLayout identity = new LinearLayout(this);
         identity.setOrientation(LinearLayout.VERTICAL);
         identity.setPadding(dp(11), 0, 0, 0);
+
         TextView name = text("SIKIDA", 22, TEXT, true);
-        name.setLetterSpacing(0.105f);
+        name.setLetterSpacing(0.115f);
         identity.addView(name);
-        TextView subtitle = text("SECURITY  /  PRIVATE BY DESIGN", 8, MUTED, true);
-        subtitle.setLetterSpacing(0.075f);
-        LinearLayout.LayoutParams subtitleParams = bottom(0);
-        subtitleParams.topMargin = dp(3);
-        identity.addView(subtitle, subtitleParams);
+
+        TextView subtitle = text("MOBILE DEFENSE  /  LOCAL-FIRST", 7, MUTED, true);
+        subtitle.setLetterSpacing(0.095f);
+        LinearLayout.LayoutParams subtitleLayout = bottom(0);
+        subtitleLayout.topMargin = dp(4);
+        identity.addView(subtitle, subtitleLayout);
+
         top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        connectionStatus = text("●  CHECKING", 8, CYAN, true);
-        connectionStatus.setLetterSpacing(0.025f);
+        connectionStatus = text("●  CHECKING", 7, BLUE, true);
+        connectionStatus.setLetterSpacing(0.02f);
         connectionStatus.setGravity(Gravity.CENTER);
-        connectionStatus.setPadding(dp(10), dp(9), dp(10), dp(9));
-        GradientDrawable connectionPill = rounded(Color.rgb(27, 43, 24), 18);
-        connectionPill.setStroke(dp(1), Color.rgb(52, 79, 47));
+        connectionStatus.setPadding(dp(9), dp(8), dp(9), dp(8));
+        GradientDrawable connectionPill = rounded(Color.rgb(16, 31, 34), 16);
+        connectionPill.setStroke(dp(1), Color.rgb(39, 79, 78));
         connectionStatus.setBackground(connectionPill);
+        connectionStatus.setMaxWidth(dp(105));
         top.addView(connectionStatus);
         updateConnectivityStatus();
 
-        root.addView(top, bottom(24));
+        root.addView(top, bottom(23));
+
+        View divider = new View(this);
+        GradientDrawable dividerLine = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.TRANSPARENT, Color.rgb(55, 77, 57), Color.TRANSPARENT});
+        dividerLine.setSize(-1, dp(1));
+        divider.setBackground(dividerLine);
+        root.addView(divider, bottom(18));
     }
 
     private void buildHero() {
@@ -407,7 +425,21 @@ public final class MainActivity extends Activity {
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(dp(18), dp(20), dp(18), dp(18));
         hero.setBackground(heroBackground());
+        hero.setElevation(dp(5));
         scanSection = hero;
+
+        LinearLayout eyebrowRow = new LinearLayout(this);
+        eyebrowRow.setOrientation(LinearLayout.HORIZONTAL);
+        eyebrowRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView eyebrow = text("SIKIDA  /  DEVICE SECURITY", 8, CYAN, true);
+        eyebrow.setLetterSpacing(0.12f);
+        eyebrowRow.addView(eyebrow, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView index = text("01  —  05", 7, MUTED, true);
+        index.setLetterSpacing(0.07f);
+        eyebrowRow.addView(index);
+        hero.addView(eyebrowRow, bottom(15));
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -415,71 +447,93 @@ public final class MainActivity extends Activity {
 
         LinearLayout copy = new LinearLayout(this);
         copy.setOrientation(LinearLayout.VERTICAL);
-        copy.setPadding(0, 0, dp(5), 0);
+        copy.setPadding(0, 0, dp(4), 0);
 
-        TextView eyebrow = text("ANDROID SECURITY / LOCAL-FIRST", 8, CYAN, true);
-        eyebrow.setLetterSpacing(0.105f);
-        copy.addView(eyebrow, bottom(11));
-
-        TextView headline = text("Security,\nconsidered.", 27, TEXT, true);
-        headline.setLetterSpacing(-0.025f);
+        TextView headline = text("Security,\nconsidered.", 28, TEXT, true);
+        headline.setLetterSpacing(-0.035f);
         headline.setLineSpacing(dp(3), 1f);
-        copy.addView(headline, bottom(10));
+        copy.addView(headline, bottom(11));
 
         TextView description = text(
-                "Understand your device. Review the signals. Stay in control.",
+                "A clearer view of your device.\nPractical checks. Your control.",
                 10, MUTED, false);
-        description.setLineSpacing(dp(3), 1f);
+        description.setLineSpacing(dp(4), 1f);
         copy.addView(description);
         top.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
 
         RadarView radar = new RadarView(this);
-        top.addView(radar, new LinearLayout.LayoutParams(dp(112), dp(112)));
-        hero.addView(top, bottom(17));
+        top.addView(radar, new LinearLayout.LayoutParams(dp(126), dp(126)));
+        hero.addView(top, bottom(15));
 
-        LinearLayout localRow = new LinearLayout(this);
-        localRow.setOrientation(LinearLayout.HORIZONTAL);
-        localRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView localTag = text("●  ON-DEVICE CHECKS", 8, CYAN, true);
-        localTag.setLetterSpacing(0.06f);
-        localRow.addView(localTag, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView privacyTag = text("APP LIST STAYS LOCAL", 8, MUTED, true);
-        privacyTag.setLetterSpacing(0.08f);
-        localRow.addView(privacyTag);
-        hero.addView(localRow, bottom(13));
+        LinearLayout signalRow = new LinearLayout(this);
+        signalRow.setOrientation(LinearLayout.HORIZONTAL);
+        signalRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView localTag = text("●  ON-DEVICE CHECKS", 7, CYAN, true);
+        localTag.setLetterSpacing(0.075f);
+        signalRow.addView(localTag, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView privacyTag = text("NO APP DATA UPLOAD", 7, MUTED, true);
+        privacyTag.setLetterSpacing(0.045f);
+        signalRow.addView(privacyTag);
+        hero.addView(signalRow, bottom(14));
+
+        View rule = new View(this);
+        GradientDrawable ruleBackground = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.rgb(184, 255, 90), Color.rgb(88, 215, 232), Color.TRANSPARENT});
+        ruleBackground.setSize(-1, dp(1));
+        rule.setBackground(ruleBackground);
+        hero.addView(rule, bottom(14));
 
         scanButton = primaryButton("RUN DEVICE CHECK");
         setButtonIcon(scanButton, com.sikida.security.R.drawable.sikida_ic_shield);
         scanButton.setOnClickListener(v -> runScan());
-        hero.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(51)));
+        hero.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(52)));
 
         root.addView(hero, bottom(17));
     }
 
     private void buildStatusPanel() {
         LinearLayout panel = card();
+        panel.setElevation(dp(2));
 
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.HORIZONTAL);
         heading.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView label = text("LATEST DEVICE CHECK", 8, MUTED, true);
-        label.setLetterSpacing(0.11f);
+        TextView label = text("DEVICE CHECK  /  CURRENT STATE", 7, MUTED, true);
+        label.setLetterSpacing(0.10f);
         heading.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView mode = text("LOCAL ENGINE", 8, CYAN, true);
-        mode.setLetterSpacing(0.06f);
+        TextView mode = text("LOCAL ENGINE", 7, CYAN, true);
+        mode.setLetterSpacing(0.07f);
         mode.setPadding(dp(8), dp(6), dp(8), dp(6));
-        mode.setBackground(rounded(Color.rgb(24, 38, 29), 12));
+        GradientDrawable modeBg = rounded(Color.rgb(24, 39, 27), 10);
+        modeBg.setStroke(dp(1), Color.rgb(51, 79, 42));
+        mode.setBackground(modeBg);
         heading.addView(mode);
         panel.addView(heading, bottom(12));
 
-        scanStatus = text("READY TO CHECK", 17, TEXT, true);
-        scanStatus.setLetterSpacing(0.01f);
+        scanStatus = text("READY TO REVIEW", 17, TEXT, true);
+        scanStatus.setLetterSpacing(-0.01f);
         panel.addView(scanStatus, bottom(5));
-        scanDetail = text("Run a local review to inspect the checks Android makes available.", 10, MUTED, false);
+
+        scanDetail = text(
+                "Run a local check to inspect the security signals Android makes available.",
+                10, MUTED, false);
         scanDetail.setLineSpacing(dp(3), 1f);
-        panel.addView(scanDetail);
+        panel.addView(scanDetail, bottom(14));
+
+        LinearLayout signalStrip = new LinearLayout(this);
+        signalStrip.setOrientation(LinearLayout.HORIZONTAL);
+        signalStrip.setGravity(Gravity.CENTER_VERTICAL);
+        TextView local = text("●  PROCESSED ON THIS DEVICE", 7, GREEN, true);
+        local.setLetterSpacing(0.045f);
+        signalStrip.addView(local, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView details = text("NO AUTO-REMEDIATION", 6, MUTED, true);
+        details.setLetterSpacing(0.025f);
+        signalStrip.addView(details);
+        panel.addView(signalStrip);
+
         root.addView(panel, bottom(14));
     }
 
@@ -510,18 +564,31 @@ public final class MainActivity extends Activity {
     private LinearLayout metricCard(String label, String value) {
         LinearLayout metric = new LinearLayout(this);
         metric.setOrientation(LinearLayout.VERTICAL);
-        metric.setPadding(dp(11), dp(13), dp(8), dp(13));
-        GradientDrawable background = rounded(SURFACE, 14);
-        background.setStroke(dp(1), Color.rgb(31, 46, 47));
+        metric.setPadding(dp(10), dp(12), dp(8), dp(11));
+
+        GradientDrawable background = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(22, 32, 35), Color.rgb(12, 19, 24)});
+        background.setCornerRadius(dp(13));
+        background.setStroke(dp(1), Color.rgb(37, 52, 51));
         metric.setBackground(background);
 
         TextView top = text(label, 7, MUTED, true);
-        top.setLetterSpacing(0.055f);
+        top.setLetterSpacing(0.065f);
         metric.addView(top, bottom(8));
 
-        TextView number = text(value, 22, CYAN, true);
-        number.setLetterSpacing(-0.02f);
-        metric.addView(number);
+        TextView number = text(value, 23, CYAN, true);
+        number.setLetterSpacing(-0.025f);
+        metric.addView(number, bottom(8));
+
+        View accent = new View(this);
+        GradientDrawable accentBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{CYAN, BLUE});
+        accentBg.setCornerRadius(dp(2));
+        accentBg.setSize(-1, dp(2));
+        accent.setBackground(accentBg);
+        metric.addView(accent);
         return metric;
     }
 
@@ -645,13 +712,17 @@ public final class MainActivity extends Activity {
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.VERTICAL);
         heading.setPadding(dp(1), 0, 0, 0);
-        TextView eyebrow = text(title, 8, CYAN, true);
-        eyebrow.setLetterSpacing(0.12f);
-        heading.addView(eyebrow, bottom(5));
+
+        TextView eyebrow = text(title, 7, CYAN, true);
+        eyebrow.setLetterSpacing(0.145f);
+        heading.addView(eyebrow, bottom(6));
+
         TextView sub = text(subtitle, 17, TEXT, true);
-        sub.setLetterSpacing(-0.01f);
+        sub.setLetterSpacing(-0.018f);
+        sub.setLineSpacing(dp(2), 1f);
         heading.addView(sub);
-        root.addView(heading, bottom(13));
+
+        root.addView(heading, bottom(14));
     }
 
     private void openAppCatalog() {
@@ -766,7 +837,7 @@ public final class MainActivity extends Activity {
         String state = caps == null ? "OFFLINE"
                 : captivePortal ? "SIGN IN" : online ? "ONLINE" : "LIMITED";
         connectionStatus.setText("● " + transport + "  " + state);
-        connectionStatus.setTextColor(online ? CYAN : AMBER);
+        connectionStatus.setTextColor(online ? BLUE : AMBER);
         connectionStatus.setBackground(rounded(
                 online ? Color.rgb(27, 43, 24) : Color.rgb(53, 38, 23), 18));
         connectionStatus.setContentDescription(currentNetworkSummary());
@@ -2153,7 +2224,7 @@ public final class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(14), dp(13), dp(14), dp(13));
+        layout.setPadding(dp(14), dp(14), dp(14), dp(14));
         layout.setBackground(cardBackground());
         return layout;
     }
@@ -2161,18 +2232,22 @@ public final class MainActivity extends Activity {
     private GradientDrawable cardBackground() {
         GradientDrawable d = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(16, 25, 30), Color.rgb(11, 18, 24)});
-        d.setCornerRadius(dp(18));
-        d.setStroke(dp(1), Color.rgb(33, 47, 48));
+                new int[]{Color.rgb(20, 30, 34), Color.rgb(11, 18, 23)});
+        d.setCornerRadius(dp(16));
+        d.setStroke(dp(1), Color.rgb(37, 52, 51));
         return d;
     }
 
     private GradientDrawable heroBackground() {
         GradientDrawable d = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(20, 39, 28), Color.rgb(12, 22, 26), Color.rgb(12, 24, 29)});
-        d.setCornerRadius(dp(23));
-        d.setStroke(dp(1), Color.rgb(62, 91, 48));
+                new int[]{
+                        Color.rgb(26, 43, 27),
+                        Color.rgb(15, 29, 27),
+                        Color.rgb(11, 21, 27)
+                });
+        d.setCornerRadius(dp(22));
+        d.setStroke(dp(1), Color.rgb(67, 96, 49));
         return d;
     }
 
@@ -2195,12 +2270,20 @@ public final class MainActivity extends Activity {
         b.setLetterSpacing(0.06f);
         b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         b.setTextColor(BG);
-        b.setMinHeight(dp(49));
-        b.setPadding(dp(14), 0, dp(14), 0);
+        b.setMinHeight(dp(52));
+        b.setPadding(dp(15), 0, dp(15), 0);
+
+        GradientDrawable fill = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.rgb(184, 255, 90), Color.rgb(162, 242, 104)});
+        fill.setCornerRadius(dp(13));
+        fill.setStroke(dp(1), Color.rgb(211, 255, 159));
+
         b.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(Color.argb(48, 7, 11, 16)),
-                rounded(CYAN, 13),
+                fill,
                 rounded(Color.WHITE, 13)));
+        b.setElevation(dp(2));
         return b;
     }
 
@@ -2209,17 +2292,22 @@ public final class MainActivity extends Activity {
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(9);
-        b.setLetterSpacing(0.035f);
+        b.setLetterSpacing(0.04f);
         b.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         b.setTextColor(TEXT);
-        b.setMinHeight(dp(47));
+        b.setMinHeight(dp(48));
         b.setPadding(dp(13), 0, dp(13), 0);
-        GradientDrawable normal = rounded(SURFACE, 13);
-        normal.setStroke(dp(1), Color.rgb(38, 56, 54));
+
+        GradientDrawable normal = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(22, 33, 37), Color.rgb(12, 20, 25)});
+        normal.setCornerRadius(dp(12));
+        normal.setStroke(dp(1), Color.rgb(43, 60, 57));
+
         b.setBackground(new RippleDrawable(
                 ColorStateList.valueOf(Color.argb(30, 184, 255, 90)),
                 normal,
-                rounded(Color.rgb(28, 42, 35), 13)));
+                rounded(Color.rgb(29, 44, 34), 12)));
         return b;
     }
 
