@@ -2333,20 +2333,25 @@ public final class MainActivity extends Activity {
     private static final class RadarView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bounds = new RectF();
+        private final Path sweepPath = new Path();
+        private final Path shieldPath = new Path();
+        private final Path monogramPath = new Path();
         private ValueAnimator rotationAnimator;
         private float rotation;
 
         RadarView(Activity activity) {
             super(activity);
-            setContentDescription("Animated SIKIDA security radar");
-
+            setContentDescription("SIKIDA animated local security radar");
+            setLayerType(View.LAYER_TYPE_HARDWARE, null);
         }
 
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return;
+
             rotationAnimator = ValueAnimator.ofFloat(0f, 360f);
-            rotationAnimator.setDuration(9000);
+            rotationAnimator.setDuration(16000);
             rotationAnimator.setRepeatCount(ValueAnimator.INFINITE);
             rotationAnimator.setInterpolator(new LinearInterpolator());
             rotationAnimator.addUpdateListener(animation -> {
@@ -2372,64 +2377,133 @@ public final class MainActivity extends Activity {
             float cy = getHeight() / 2f;
             float radius = Math.min(getWidth(), getHeight()) * 0.43f;
 
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(Color.argb(40, 84, 205, 235));
-            canvas.drawCircle(cx, cy, radius, paint);
-            canvas.drawCircle(cx, cy, radius * 0.72f, paint);
-            canvas.drawCircle(cx, cy, radius * 0.43f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new android.graphics.RadialGradient(
+                    cx, cy, radius * 1.15f,
+                    new int[]{
+                            Color.argb(34, 184, 255, 90),
+                            Color.argb(16, 88, 215, 232),
+                            Color.TRANSPARENT
+                    },
+                    new float[]{0f, 0.58f, 1f},
+                    android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, radius * 1.15f, paint);
+            paint.setShader(null);
 
-            paint.setColor(Color.argb(26, 110, 191, 220));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.BUTT);
             paint.setStrokeWidth(dp(0.8f));
+            paint.setColor(Color.argb(44, 88, 215, 232));
+            canvas.drawCircle(cx, cy, radius, paint);
+            canvas.drawCircle(cx, cy, radius * 0.82f, paint);
+            canvas.drawCircle(cx, cy, radius * 0.58f, paint);
+            canvas.drawCircle(cx, cy, radius * 0.35f, paint);
+
+            paint.setStrokeWidth(dp(0.65f));
+            paint.setColor(Color.argb(38, 184, 255, 90));
             canvas.drawLine(cx - radius, cy, cx + radius, cy, paint);
             canvas.drawLine(cx, cy - radius, cx, cy + radius, paint);
 
             canvas.save();
-            canvas.rotate(rotation, cx, cy);
-            bounds.set(cx - radius, cy - radius, cx + radius, cy + radius);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(8));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setColor(Color.argb(92, 69, 230, 242));
-            canvas.drawArc(bounds, -47, 38, false, paint);
-
-            paint.setStrokeWidth(dp(2));
-            paint.setColor(Color.argb(210, 89, 244, 255));
-            canvas.drawLine(cx, cy, cx + radius * 0.9f, cy, paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.argb(220, 78, 232, 244));
-            canvas.drawCircle(cx + radius * 0.83f, cy, dp(3), paint);
+            for (int i = 0; i < 72; i++) {
+                canvas.rotate(5f, cx, cy);
+                boolean major = i % 6 == 0;
+                paint.setStrokeWidth(dp(major ? 1.1f : 0.55f));
+                paint.setColor(Color.argb(major ? 150 : 62, 184, 255, 90));
+                float inner = radius * (major ? 0.89f : 0.94f);
+                canvas.drawLine(cx, cy - inner, cx, cy - radius * 0.985f, paint);
+            }
             canvas.restore();
 
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1.8f));
-            paint.setColor(Color.argb(210, 83, 222, 245));
-            Path shield = new Path();
-            shield.moveTo(cx, cy - radius * 0.29f);
-            shield.lineTo(cx + radius * 0.23f, cy - radius * 0.20f);
-            shield.lineTo(cx + radius * 0.20f, cy + radius * 0.07f);
-            shield.quadTo(cx + radius * 0.15f, cy + radius * 0.25f, cx, cy + radius * 0.31f);
-            shield.quadTo(cx - radius * 0.15f, cy + radius * 0.25f, cx - radius * 0.20f, cy + radius * 0.07f);
-            shield.lineTo(cx - radius * 0.23f, cy - radius * 0.20f);
-            shield.close();
-            canvas.drawPath(shield, paint);
+            canvas.save();
+            canvas.rotate(rotation, cx, cy);
+            sweepPath.reset();
+            sweepPath.moveTo(cx, cy);
+            sweepPath.arcTo(
+                    cx - radius * 0.94f,
+                    cy - radius * 0.94f,
+                    cx + radius * 0.94f,
+                    cy + radius * 0.94f,
+                    -12f,
+                    56f,
+                    false);
+            sweepPath.close();
 
-            paint.setStrokeWidth(dp(3));
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new android.graphics.SweepGradient(
+                    cx, cy,
+                    new int[]{
+                            Color.TRANSPARENT,
+                            Color.argb(4, 184, 255, 90),
+                            Color.argb(35, 184, 255, 90),
+                            Color.TRANSPARENT
+                    },
+                    new float[]{0f, 0.18f, 0.86f, 1f}));
+            canvas.drawPath(sweepPath, paint);
+            paint.setShader(null);
+
+            bounds.set(
+                    cx - radius * 0.94f, cy - radius * 0.94f,
+                    cx + radius * 0.94f, cy + radius * 0.94f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(4));
             paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(Color.argb(196, 184, 255, 90));
+            canvas.drawArc(bounds, -12f, 56f, false, paint);
+
+            paint.setStrokeWidth(dp(1.2f));
+            paint.setColor(Color.argb(220, 88, 215, 232));
+            canvas.drawLine(cx, cy, cx + radius * 0.78f, cy - radius * 0.37f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.rgb(184, 255, 90));
+            canvas.drawCircle(cx + radius * 0.78f, cy - radius * 0.37f, dp(2.6f), paint);
+            canvas.restore();
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(224, 11, 20, 23));
+            canvas.drawCircle(cx, cy, radius * 0.31f, paint);
+
+            shieldPath.reset();
+            shieldPath.moveTo(cx, cy - radius * 0.34f);
+            shieldPath.lineTo(cx + radius * 0.25f, cy - radius * 0.23f);
+            shieldPath.lineTo(cx + radius * 0.22f, cy + radius * 0.08f);
+            shieldPath.quadTo(
+                    cx + radius * 0.17f, cy + radius * 0.29f,
+                    cx, cy + radius * 0.35f);
+            shieldPath.quadTo(
+                    cx - radius * 0.17f, cy + radius * 0.29f,
+                    cx - radius * 0.22f, cy + radius * 0.08f);
+            shieldPath.lineTo(cx - radius * 0.25f, cy - radius * 0.23f);
+            shieldPath.close();
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(34, 184, 255, 90));
+            canvas.drawPath(shieldPath, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1.3f));
             paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setColor(Color.argb(240, 105, 240, 244));
-            Path s = new Path();
-            s.moveTo(cx + radius * 0.13f, cy - radius * 0.12f);
-            s.lineTo(cx - radius * 0.08f, cy - radius * 0.12f);
-            s.lineTo(cx - radius * 0.14f, cy - radius * 0.02f);
-            s.lineTo(cx + radius * 0.07f, cy + radius * 0.02f);
-            s.lineTo(cx + radius * 0.13f, cy + radius * 0.10f);
-            s.lineTo(cx - radius * 0.10f, cy + radius * 0.14f);
-            canvas.drawPath(s, paint);
+            paint.setColor(Color.argb(238, 184, 255, 90));
+            canvas.drawPath(shieldPath, paint);
+
+            monogramPath.reset();
+            monogramPath.moveTo(cx + radius * 0.13f, cy - radius * 0.13f);
+            monogramPath.lineTo(cx - radius * 0.09f, cy - radius * 0.13f);
+            monogramPath.lineTo(cx - radius * 0.16f, cy - radius * 0.025f);
+            monogramPath.lineTo(cx + radius * 0.08f, cy + radius * 0.02f);
+            monogramPath.lineTo(cx + radius * 0.13f, cy + radius * 0.105f);
+            monogramPath.lineTo(cx - radius * 0.11f, cy + radius * 0.15f);
+            paint.setStrokeWidth(dp(2.25f));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(Color.rgb(88, 215, 232));
+            canvas.drawPath(monogramPath, paint);
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(175, 184, 255, 90));
+            canvas.drawCircle(cx - radius * 0.82f, cy - radius * 0.45f, dp(1.9f), paint);
+            canvas.drawCircle(cx + radius * 0.84f, cy + radius * 0.42f, dp(1.6f), paint);
         }
 
         private float dp(float value) {
             return value * getResources().getDisplayMetrics().density;
         }
     }
-}
