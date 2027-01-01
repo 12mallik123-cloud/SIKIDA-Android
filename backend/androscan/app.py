@@ -50,6 +50,78 @@ async def reject_oversized_requests(request: Request, call_next):
     return await call_next(request)
 
 
+class AnalysisTimedOut(TimeoutError):
+    pass
+
+
+def _analysis_child(apk_path: str, sender) -> None:
+    """Run the untrusted-file parser outside the API process."""
+    try:
+        sender.send({"ok": True, "result": analyze_apk_file(Path(apk_path))})
+    except ApkRejected as exc:
+        sender.send({"ok": False, "kind": "rejected", "detail": str(exc)})
+    except BaseException as exc:
+        sender.send({"ok": False, "kind": "engine", "error_type": type(exc).__name__})
+    finally:
+        sender.close()
+
+
+def _terminate_process(process) -> None:
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=3)
+    if process.is_alive():
+        process.kill()
+        process.join(timeout=2)
+
+
+def analyze_in_isolated_process(apk_path: Path) -> dict[str, object]:
+    """Run Androguard in a disposable process with a hard wall-clock limit."""
+    context = multiprocessing.get_context("spawn")
+    receiver, sender = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_analysis_child,
+        args=(str(apk_path), sender),
+        daemon=True,
+    )
+
+    try:
+        process.start()
+        sender.close()
+
+        if not receiver.poll(ANALYSIS_TIMEOUT_SECONDS):
+            _terminate_process(process)
+            raise AnalysisTimedOut(
+                f"APK parsing exceeded the {ANALYSIS_TIMEOUT_SECONDS}-second limit."
+            )
+
+        try:
+            outcome = receiver.recv()
+        except EOFError as exc:
+            process.join(timeout=1)
+            raise RuntimeError("The isolated Androguard worker exited without a result.") from exc
+
+        process.join(timeout=3)
+        if process.is_alive():
+            _terminate_process(process)
+
+        if not outcome.get("ok"):
+            if outcome.get("kind") == "rejected":
+                raise ApkRejected(outcome.get("detail", "Androguard rejected the APK."))
+            raise RuntimeError(
+                "The isolated Androguard worker failed: "
+                + str(outcome.get("error_type", "unknown error"))
+            )
+        return outcome["result"]
+    finally:
+        receiver.close()
+        try:
+            sender.close()
+        except Exception:
+            pass
+        _terminate_process(process)
+
+
 def _require_auth(authorization: str | None):
     configured_token = os.getenv("SIKIDA_API_TOKEN", "")
     if not configured_token:
