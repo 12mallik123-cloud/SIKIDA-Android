@@ -18,7 +18,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Origin not allowed." }, 403);
   }
 
-  const corsHeaders: HeadersInit = {
+  const corsHeaders: Record<string, string> = {
     "access-control-allow-headers": "authorization, content-type, apikey, x-client-info",
     "access-control-allow-methods": "POST, OPTIONS",
     "vary": "Origin",
