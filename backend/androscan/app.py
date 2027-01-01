@@ -9,7 +9,8 @@ import threading
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
+from starlette.responses import JSONResponse
 
 from engine import ApkRejected, MAX_APK_BYTES, analyze_apk_file
 
@@ -31,12 +32,29 @@ app = FastAPI(
 )
 
 
-def _require_auth(authorization: str | None) -> None:
+@app.middleware("http")
+async def reject_oversized_requests(request: Request, call_next):
+    """Reject oversized declared bodies before multipart parsing begins."""
+    if request.url.path == "/v1/analyze/apk" and request.method == "POST":
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                declared_length = int(content_length)
+            except ValueError:
+                return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header."})
+            # Allow a small multipart boundary/header allowance above the APK limit.
+            if declared_length > MAX_UPLOAD_BYTES + 2 * 1024 * 1024:
+                return JSONResponse(status_code=413, content={"detail": "APK exceeds the 50 MiB upload limit."})
+    return await call_next(request)
+
+
+def _require_auth(authorization: str | None):
     configured_token = os.getenv("SIKIDA_API_TOKEN", "")
     if not configured_token:
         raise HTTPException(status_code=503, detail="Analysis service is not configured.")
-    expected = "Bearer " + configured_token
-    if authorization is None or not hmac.compare_digest(authorization, expected):
+    expected = ("Bearer " + configured_token).encode("utf-8")
+    supplied = authorization.encode("utf-8") if authorization is not None else b""
+    if not hmac.compare_digest(supplied, expected):
         raise HTTPException(status_code=401, detail="Authentication required.")
 
 
