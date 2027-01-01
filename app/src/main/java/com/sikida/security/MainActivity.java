@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -22,6 +24,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
@@ -31,6 +34,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -62,6 +68,10 @@ public final class MainActivity extends Activity {
     private boolean scanInProgress;
     private int thirdPartyApps;
     private int reviewFlags;
+    private TextView apkSummary;
+    private Button apkPickerButton;
+    private static final int REQUEST_PICK_APK = 7401;
+    private static final long MAX_LOCAL_APK_BYTES = 50L * 1024L * 1024L;
 
     private static final List<String> REVIEW_PERMISSIONS = Arrays.asList(
             "android.permission.READ_SMS",
@@ -83,6 +93,19 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         buildScreen();
         runScan();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_PICK_APK || resultCode != RESULT_OK || data == null) {
+            return;
+        }
+        Uri uri = data.getData();
+        if (uri != null) {
+            hashSelectedApk(uri);
+        }
     }
 
     @Override
@@ -113,7 +136,7 @@ public final class MainActivity extends Activity {
         root.addView(results, bottom(22));
         buildControlCenter();
 
-        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  PREVIEW 0.2.0", 9, MUTED, true);
+        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  PREVIEW 0.3.0", 9, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setLetterSpacing(0.08f);
         footer.setPadding(0, dp(10), 0, dp(4));
@@ -264,6 +287,7 @@ public final class MainActivity extends Activity {
 
     private void buildControlCenter() {
         addSectionHeading("CONTROL CENTER", "Actions stay in your hands");
+        buildApkAnalysisCard();
 
         Button settings = secondaryButton("OPEN DEVICE SECURITY SETTINGS");
         settings.setOnClickListener(v -> {
@@ -286,6 +310,152 @@ public final class MainActivity extends Activity {
         details.setLineSpacing(dp(3), 1f);
         note.addView(details);
         root.addView(note, bottom(13));
+    }
+
+
+    private void buildApkAnalysisCard() {
+        LinearLayout panel = card();
+        panel.addView(text("APK ANALYSIS • PHASE 1", 9, CYAN, true), bottom(7));
+
+        TextView description = text(
+                "Choose an APK. SIKIDA calculates its SHA-256 locally. The file is not uploaded.",
+                10, MUTED, false);
+        description.setLineSpacing(dp(3), 1f);
+        panel.addView(description, bottom(9));
+
+        apkSummary = text(
+                "NO FILE SELECTED\nANDROGUARD SERVICE: NOT CONNECTED",
+                9, AMBER, true);
+        apkSummary.setTypeface(Typeface.MONOSPACE);
+        apkSummary.setLineSpacing(dp(4), 1f);
+        apkSummary.setTextIsSelectable(true);
+        panel.addView(apkSummary, bottom(10));
+
+        apkPickerButton = primaryButton("SELECT APK • CALCULATE SHA-256");
+        apkPickerButton.setOnClickListener(v -> openApkPicker());
+        panel.addView(apkPickerButton, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        TextView limitation = text(
+                "LOCAL HASH ONLY • NO MALWARE VERDICT • NO UPLOAD",
+                8, MUTED, true);
+        limitation.setLetterSpacing(0.035f);
+        limitation.setPadding(0, dp(9), 0, 0);
+        panel.addView(limitation);
+
+        root.addView(panel, bottom(13));
+    }
+
+    private void openApkPicker() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(picker, REQUEST_PICK_APK);
+        } catch (Exception error) {
+            apkSummary.setText("FILE PICKER UNAVAILABLE\nNo file was opened.");
+            apkSummary.setTextColor(RED);
+        }
+    }
+
+    private String getDisplayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (column >= 0) {
+                    String name = cursor.getString(column);
+                    if (name != null && !name.trim().isEmpty()) {
+                        return name.replace('\n', ' ').replace('\r', ' ');
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // A document provider may not expose a display name.
+        }
+        return "selected.apk";
+    }
+
+    private void hashSelectedApk(Uri uri) {
+        final String fileName = getDisplayName(uri);
+        if (!fileName.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+            apkSummary.setText("UNSUPPORTED FILE\nSelect an Android .apk package.");
+            apkSummary.setTextColor(RED);
+            return;
+        }
+
+        apkPickerButton.setEnabled(false);
+        apkPickerButton.setText("CALCULATING SHA-256...");
+        apkSummary.setText("READING SELECTED FILE LOCALLY...\nNo upload is taking place.");
+        apkSummary.setTextColor(CYAN);
+
+        new Thread(() -> {
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) {
+                    throw new IOException("Android could not open the selected file.");
+                }
+
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                byte[] buffer = new byte[32 * 1024];
+                byte[] prefix = new byte[4];
+                int prefixLength = 0;
+                long totalBytes = 0L;
+                int read;
+
+                while ((read = input.read(buffer)) != -1) {
+                    totalBytes += read;
+                    if (totalBytes > MAX_LOCAL_APK_BYTES) {
+                        throw new IOException("APK exceeds the 50 MiB local analysis limit.");
+                    }
+                    for (int i = 0; i < read && prefixLength < prefix.length; i++) {
+                        prefix[prefixLength++] = buffer[i];
+                    }
+                    digest.update(buffer, 0, read);
+                }
+
+                if (totalBytes < 4 || prefixLength < 2
+                        || prefix[0] != 'P' || prefix[1] != 'K') {
+                    throw new IOException("The selected file is not a valid ZIP/APK container.");
+                }
+
+                StringBuilder hash = new StringBuilder(64);
+                for (byte value : digest.digest()) {
+                    hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+                }
+
+                final long resultBytes = totalBytes;
+                final String resultHash = hash.toString();
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    String safeName = fileName.length() > 100
+                            ? fileName.substring(0, 100) : fileName;
+                    String formattedHash = resultHash.substring(0, 32)
+                            + "\n" + resultHash.substring(32);
+                    apkSummary.setText(
+                            "FILE: " + safeName
+                                    + "\nSIZE: " + String.format(Locale.ROOT, "%,d bytes", resultBytes)
+                                    + "\nSHA-256:\n" + formattedHash
+                                    + "\n\nANDROGUARD: NOT CONNECTED"
+                                    + "\nRESULT: LOCAL HASH ONLY — NOT A MALWARE VERDICT");
+                    apkSummary.setTextColor(CYAN);
+                    apkPickerButton.setEnabled(true);
+                    apkPickerButton.setText("SELECT ANOTHER APK");
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    String message = error.getMessage();
+                    if (message == null || message.trim().isEmpty()) {
+                        message = "The selected APK could not be read.";
+                    }
+                    apkSummary.setText("LOCAL APK CHECK FAILED\n" + message
+                            + "\nNo file was uploaded.");
+                    apkSummary.setTextColor(RED);
+                    apkPickerButton.setEnabled(true);
+                    apkPickerButton.setText("TRY ANOTHER APK");
+                });
+            }
+        }, "sikida-apk-hash").start();
     }
 
     private void addSectionHeading(String title, String subtitle) {

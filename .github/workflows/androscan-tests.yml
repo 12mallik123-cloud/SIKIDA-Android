@@ -1,0 +1,52 @@
+name: Androguard service tests
+
+on:
+  push:
+    branches: [feat/sikida-v3-security-foundation]
+    paths:
+      - "backend/androscan/**"
+      - ".github/workflows/androscan-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/androscan/**"
+      - ".github/workflows/androscan-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/androscan/requirements.txt
+      - name: Install pinned dependencies
+        working-directory: backend/androscan
+        run: python -m pip install -r requirements.txt
+      - name: Download pinned benign APK fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE=/tmp/androguard-TestActivity.apk
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/androguard/androguard/d594fd39beb934e438a5bf8089b206d5800d81e0/tests/data/APK/TestActivity.apk" \
+            --output "$FIXTURE"
+          SIZE="$(wc -c < "$FIXTURE" | tr -d ' ')"
+          ACTUAL_GIT_BLOB="$(python -c 'import hashlib, pathlib; p=pathlib.Path("/tmp/androguard-TestActivity.apk"); b=p.read_bytes(); print(hashlib.sha1(b"blob " + str(len(b)).encode() + bytes([0]) + b).hexdigest())')"
+          EXPECTED_GIT_BLOB="b43a1d3da7b68c8a3aa94bed8534ea3bfce80e1b"
+          test "$ACTUAL_GIT_BLOB" = "$EXPECTED_GIT_BLOB"
+
+      - name: Run engine and real Androguard integration tests
+        working-directory: backend/androscan
+        env:
+          SIKIDA_TEST_APK: /tmp/androguard-TestActivity.apk
+        run: python -m unittest discover -s tests -v

@@ -2,7 +2,7 @@ name: Build SIKIDA APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/sikida-v3-security-foundation]
   workflow_dispatch:
 
 permissions:
