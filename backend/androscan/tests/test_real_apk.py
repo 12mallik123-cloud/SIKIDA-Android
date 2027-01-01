@@ -4,7 +4,7 @@ import os
 import unittest
 from pathlib import Path
 
-from engine import analyze_apk_file
+from app import analyze_in_isolated_process
 
 
 class RealAndroguardIntegrationTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class RealAndroguardIntegrationTests(unittest.TestCase):
         if not fixture:
             self.skipTest("CI did not provide the pinned benign APK fixture.")
 
-        result = analyze_apk_file(Path(fixture))
+        result = analyze_in_isolated_process(Path(fixture))
         self.assertEqual(result["engine"]["name"], "Androguard")
         self.assertEqual(result["engine"]["status"], "completed")
         self.assertEqual(result["analysis"]["overall_assessment"], "metadata_only")
