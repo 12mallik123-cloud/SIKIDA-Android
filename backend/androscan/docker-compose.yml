@@ -1,0 +1,21 @@
+services:
+  androscan:
+    build: .
+    container_name: sikida-androscan
+    restart: unless-stopped
+    environment:
+      SIKIDA_API_TOKEN: ${SIKIDA_API_TOKEN:?Set SIKIDA_API_TOKEN in your environment}
+      SIKIDA_MAX_UPLOAD_BYTES: "52428800"
+    ports:
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=160m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1.5
+    pids_limit: 128
