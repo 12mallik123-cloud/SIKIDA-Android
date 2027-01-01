@@ -1,6 +1,6 @@
 # SIKIDA V3 — Security Engine Architecture
 
-**Status:** Architecture proposal / implementation plan.
+**Status:** Phase 1 implementation is in progress. The Androguard service MVP and native local APK hashing flow have been committed; the Android-to-service upload connection is deliberately not enabled yet.
 **Scope:** Native Android client + isolated analysis services + evidence-first UI.
 **Non-goal:** Do not present the current prototype as a real malware scanner or claim protection that has not been implemented and tested.
 
@@ -10,9 +10,17 @@ The native repository is a Java Android application (com.sikida.security, minSdk
 
 These checks are useful device-posture signals, but they are not a complete malware-detection engine. Android sandboxing prevents an ordinary app from inspecting other apps' private data. A permission or heuristic signal must never be treated as proof of malware.
 
-The separate Lovable project is a web-based design prototype. Its inventory, scores, and scan events are sample data; it is not the native Android app and it does not run the Android analysis engines.
+The separate Lovable project is a web-based design prototype. Its inventory, scores, and scan events are sample data; it is not the native Android app and it does not run the Android analysis engines. The Lovable UI refresh is in a separate draft and has not yet been accepted.
 
-## 2. Recommended engine stack
+## 2. Current implementation status
+
+- Native Android can select an APK through Android's Storage Access Framework and calculate SHA-256 locally. It enforces a 50 MiB limit and checks for a ZIP/APK signature. It does not upload the file.
+- `backend/androscan` contains a pinned Androguard 4.1.4 service, an authenticated `POST /v1/analyze/apk` endpoint, ZIP metadata limits, a temporary per-request file, a non-root Docker image, and loopback-only Compose defaults.
+- Androguard currently returns static manifest / DEX metadata and informational permission observations. The response is explicitly `metadata_only` / `not_assessed`; it is not a malware verdict.
+- The service has not yet been deployed to a trusted HTTPS host, and the native app does not contain a backend URL or a long-lived API secret. Do not put the service bearer token in the APK. The upload path remains disabled pending a secure client-authentication design and explicit user-consent UI.
+- CI workflows have been added for the backend test suite and Android APK build on the feature branch; their run results must be checked before claiming a passing build.
+
+## 3. Recommended engine stack
 
 | Layer | Project | Responsibility | Initial deployment |
 |---|---|---|---|
@@ -30,7 +38,7 @@ The separate Lovable project is a web-based design prototype. Its inventory, sco
 - APKiD should remain optional until its dual licensing terms have been checked for the intended distribution model.
 - NVIDIA models may summarize and explain evidence or retrieve relevant Android/CVE documentation. They must not invent findings, change severity, or declare a file malicious without deterministic engine evidence.
 
-## 3. Target architecture
+## 4. Target architecture
 
 ```text
 Native Android app
@@ -59,7 +67,7 @@ Analysis API / job queue
 
 Dynamic analysis should be a separate later phase using disposable, resettable Android emulators in a sandbox. Do not execute untrusted APKs on the user's phone as part of the default flow.
 
-## 4. Normalized finding contract
+## 5. Normalized finding contract
 
 All engines should map their outputs into one stable schema. Preserve raw engine references where safe; never reduce a report to a single unexplained score.
 
@@ -100,10 +108,10 @@ Example:
 
 Allowed top-level assessment states should include at least: not_scanned, analysis_incomplete, no_known_indicators, needs_review, and confirmed_malicious. Reserve confirmed_malicious for a carefully defined, evidence-backed policy with human-review/validated intelligence requirements. Never translate “no known indicators” into “safe”.
 
-## 5. API and privacy requirements
+## 6. API and privacy requirements
 
-- The Android app works locally by default. Hash calculation and supported metadata checks do not require upload.
-- Uploading an APK requires a clear, separate consent step that names the destination service, purpose, retention period, and deletion path.
+- The Android app works locally by default. Hash calculation and supported metadata checks do not require upload. The current native implementation calculates a local SHA-256 only.
+- Uploading an APK requires a clear, separate consent step that names the destination service, purpose, retention period, and deletion path. This consent UI and native upload path are not implemented yet.
 - Reject unsupported file types, oversized files, malformed ZIP/APK containers, archive bombs, and suspicious path traversal entries.
 - Store submissions in private, non-executable storage. Never serve uploaded APKs back as active content.
 - Run analyzers as non-root workers with CPU, memory, disk, and wall-clock limits, no unnecessary outbound network access, and a disposable workspace per job.
@@ -114,7 +122,7 @@ Allowed top-level assessment states should include at least: not_scanned, analys
 - Do not add background surveillance, accessibility-service monitoring, or automatic removal/quarantine without a separate permission and product review.
 - Pin dependency and rule versions; record engine versions and rule-set hashes in every report.
 
-## 6. UI / UX contract
+## 7. UI / UX contract
 
 Keep the existing SIKIDA graphite + lime identity and build the native app around these screens:
 
@@ -126,7 +134,7 @@ Keep the existing SIKIDA graphite + lime identity and build the native app aroun
 
 Use consistent visible states: **Available**, **Not configured**, **Unreachable**, **Running**, **Completed**, and **Demo**. The UI must never display **Protected**, **Clean**, or a percentage score unless the underlying methodology truly supports that statement.
 
-## 7. NVIDIA AI role
+## 8. NVIDIA AI role
 
 The AI layer is optional and should be added only after deterministic scanning is operational.
 
@@ -143,7 +151,7 @@ Explicitly prohibit:
 
 Use NVIDIA NeMo Retriever / Nemotron retrieval recipes for the retrieval and explanation workflow where appropriate, and NVIDIA NIM only if a supported inference endpoint is actually deployed. Confirm GPU/server capacity, model licensing, data processing terms, and per-request cost before enabling the service.
 
-## 8. License and distribution review
+## 9. License and distribution review
 
 Before bundling or redistributing any engine, pin a release and review the exact license files and dependency licenses for that release.
 
@@ -154,7 +162,7 @@ Before bundling or redistributing any engine, pin a release and review the exact
 
 This document is engineering guidance, not legal advice.
 
-## 9. Delivery phases
+## 10. Delivery phases
 
 ### Phase 0 — Guardrails and UI
 - Keep the native Java app buildable.
@@ -183,7 +191,7 @@ This document is engineering guidance, not legal advice.
 - Add NVIDIA retrieval-backed explanations with source citations; keep the model outside the verdict path.
 - Run an independent security review before public release.
 
-## 10. Acceptance criteria
+## 11. Acceptance criteria
 
 - Every result is traceable to artifact hash, engine, engine version, rule/version, evidence, and timestamp.
 - Missing or unreachable engines are shown as missing/unreachable, never silently treated as passing.
