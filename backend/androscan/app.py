@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import multiprocessing
 import os
 import tempfile
 import threading
@@ -22,6 +23,7 @@ MAX_UPLOAD_BYTES = min(
     MAX_APK_BYTES,
 )
 ANALYSIS_SLOT = threading.BoundedSemaphore(value=1)
+ANALYSIS_TIMEOUT_SECONDS = min(max(int(os.getenv("SIKIDA_ANALYSIS_TIMEOUT_SECONDS", "90")), 15), 180)
 
 app = FastAPI(
     title="SIKIDA Androguard API",
@@ -117,11 +119,14 @@ def analyze_apk(
                 raise HTTPException(status_code=400, detail="The uploaded APK is empty.")
 
             try:
-                result = analyze_apk_file(apk_path)
+                result = analyze_in_isolated_process(apk_path)
             except ApkRejected as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except AnalysisTimedOut as exc:
+                logger.warning("%s", str(exc))
+                raise HTTPException(status_code=504, detail="APK analysis exceeded the time limit.") from exc
             except RuntimeError:
-                logger.exception("Androguard engine is unavailable.")
+                logger.exception("Androguard engine is unavailable or the worker failed.")
                 raise HTTPException(status_code=503, detail="The APK analysis engine is unavailable.")
             except Exception as exc:
                 logger.exception("Unexpected APK analysis failure (%s).", type(exc).__name__)
