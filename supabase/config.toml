@@ -1,0 +1,2 @@
+[functions.sikida-analyze-apk]
+verify_jwt = true
