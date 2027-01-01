@@ -136,7 +136,7 @@ public final class MainActivity extends Activity {
         root.addView(results, bottom(22));
         buildControlCenter();
 
-        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  PREVIEW 0.2.0", 9, MUTED, true);
+        TextView footer = text("SIKIDA  /  LOCAL-FIRST SECURITY  /  PREVIEW 0.3.0", 9, MUTED, true);
         footer.setGravity(Gravity.CENTER);
         footer.setLetterSpacing(0.08f);
         footer.setPadding(0, dp(10), 0, dp(4));
