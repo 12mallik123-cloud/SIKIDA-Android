@@ -41,7 +41,7 @@ jobs:
             "https://raw.githubusercontent.com/androguard/androguard/d594fd39beb934e438a5bf8089b206d5800d81e0/tests/data/APK/TestActivity.apk" \
             --output "$FIXTURE"
           SIZE="$(wc -c < "$FIXTURE" | tr -d ' ')"
-          ACTUAL_GIT_BLOB="$( (printf 'blob %s\\0' "$SIZE"; cat "$FIXTURE") | sha1sum | cut -d ' ' -f 1 )"
+          ACTUAL_GIT_BLOB="$(python -c 'import hashlib, pathlib; p=pathlib.Path("/tmp/androguard-TestActivity.apk"); b=p.read_bytes(); print(hashlib.sha1(b"blob " + str(len(b)).encode() + bytes([0]) + b).hexdigest())')"
           EXPECTED_GIT_BLOB="b43a1d3da7b68c8a3aa94bed8534ea3bfce80e1b"
           test "$ACTUAL_GIT_BLOB" = "$EXPECTED_GIT_BLOB"
 
