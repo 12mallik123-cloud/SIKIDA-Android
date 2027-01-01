@@ -32,6 +32,21 @@ jobs:
       - name: Install pinned dependencies
         working-directory: backend/androscan
         run: python -m pip install -r requirements.txt
-      - name: Run engine tests
+      - name: Download pinned benign APK fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE=/tmp/androguard-TestActivity.apk
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/androguard/androguard/d594fd39beb934e438a5bf8089b206d5800d81e0/tests/data/APK/TestActivity.apk" \
+            --output "$FIXTURE"
+          SIZE="$(wc -c < "$FIXTURE" | tr -d ' ')"
+          ACTUAL_GIT_BLOB="$( (printf 'blob %s\\0' "$SIZE"; cat "$FIXTURE") | sha1sum | cut -d ' ' -f 1 )"
+          EXPECTED_GIT_BLOB="b43a1d3da7b68c8a3aa94bed8534ea3bfce80e1b"
+          test "$ACTUAL_GIT_BLOB" = "$EXPECTED_GIT_BLOB"
+
+      - name: Run engine and real Androguard integration tests
         working-directory: backend/androscan
+        env:
+          SIKIDA_TEST_APK: /tmp/androguard-TestActivity.apk
         run: python -m unittest discover -s tests -v
