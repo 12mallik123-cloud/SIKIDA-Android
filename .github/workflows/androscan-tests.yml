@@ -1,0 +1,37 @@
+name: Androguard service tests
+
+on:
+  push:
+    branches: [feat/sikida-v3-security-foundation]
+    paths:
+      - "backend/androscan/**"
+      - ".github/workflows/androscan-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/androscan/**"
+      - ".github/workflows/androscan-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/androscan/requirements.txt
+      - name: Install pinned dependencies
+        working-directory: backend/androscan
+        run: python -m pip install -r requirements.txt
+      - name: Run engine tests
+        working-directory: backend/androscan
+        run: python -m unittest discover -s tests -v
